@@ -1,0 +1,102 @@
+.pdfMode .toolbar b:not(.brand b) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdfWork {
+  display: grid;
+  grid-template-columns: clamp(308px, 28vw, 405px) minmax(0, 1fr);
+  height: calc(100dvh - var(--top));
+}
+.pdfWork .panel {
+  border-right: 1px solid var(--line);
+}
+.pdfWork .panel > header {
+  margin-bottom: 20px;
+}
+.pdfWork .controls {
+  display: flex;
+}
+.pdfWork .row input[type='checkbox'] {
+  height: 18px;
+  width: 18px;
+  accent-color: var(--accent);
+}
+.pdfPage {
+  position: relative;
+  margin: 15px auto;
+  background: white;
+  box-shadow: 0 2px 10px #15293818;
+}
+.pdfPage canvas {
+  width: 100%;
+  display: block;
+}
+.placing {
+  cursor: crosshair;
+}
+.hit {
+  position: absolute;
+  border-radius: 0;
+}
+.hit:hover:not(:disabled),
+.hit.picked {
+  box-shadow: 0 0 0 1px #098977;
+  background: #29cdba36;
+  opacity: 1;
+}
+.lineList {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lineList h3 {
+  margin-bottom: 12px;
+}
+.lineList button {
+  width: 100%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  padding: 7px;
+  font-size: 13px;
+  font-weight: 460;
+}
+.lineList button:hover {
+  background: var(--hover);
+}
+.pin {
+  position: absolute;
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px white;
+}
+.pdfMode .notice {
+  margin: 0 0 15px;
+  border-radius: 8px;
+}
+@media screen and (max-width: 760px) {
+  .pdfWork {
+    display: flex;
+    flex-direction: column;
+  }
+  .pdfWork .panel {
+    max-height: 44%;
+    flex: none;
+  }
+  .pdfWork .stage {
+    flex: 1;
+  }
+  .pdfWork .controls {
+    gap: 2px;
+    padding: 5px;
+  }
+  .pdfMode .toolbar {
+    height: auto;
+    min-height: var(--top);
+  }
+}

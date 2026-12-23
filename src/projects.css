@@ -1,0 +1,149 @@
+.gh-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 13px;
+}
+.gh-panel p {
+  color: #485763;
+}
+.gh-bar {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 20px;
+  gap: 8px;
+}
+.gh-bar .end {
+  color: var(--muted);
+  font-size: 12px;
+}
+.gh-input,
+.gh-foot,
+.gh-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 22px;
+}
+.gh-panel input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+}
+.gh-checkbox {
+  display: flex;
+  flex-direction: row;
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+}
+.gh-checkbox input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex: none;
+  cursor: pointer;
+}
+.gh-content {
+  flex: 1;
+  min-height: 115px;
+  overflow: auto;
+  padding: 2px 22px 14px;
+}
+.gh-repo {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  gap: 11px;
+  border: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gh-repo > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid #c3cdd2;
+}
+.gh-repo b,
+.gh-repo small {
+  display: block;
+}
+.gh-repo small {
+  font-weight: 460;
+}
+.gh-repo:hover,
+.gh-repo[aria-pressed='true'] {
+  background: #edf8f6;
+  border-color: #90c7bd;
+  color: #0d665f;
+}
+.gh-repo[aria-pressed='true'] > span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.gh-review {
+  padding-top: 14px;
+}
+.gh-review > * {
+  display: flex;
+  margin-bottom: 12px;
+}
+.gh-review p,
+.gh-review .gh-card {
+  display: grid;
+}
+.gh-review .outline {
+  width: 100%;
+  color: var(--accent);
+}
+.gh-card {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.gh-card textarea {
+  height: 97px;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.gh-card .gh-private {
+  color: #8d531d;
+}
+.gh-foot {
+  border-top: 1px solid var(--line);
+}
+.gh-foot .ai-error,
+.gh-foot small[role='status'] {
+  max-height: 82px;
+  overflow: auto;
+}
+.gh-choose {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 22px 0;
+}
+.gh-choose .link {
+  gap: 6px;
+}
+.gh-choose .link svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-height: 720px) {
+  .gh-bar,
+  .gh-input,
+  .gh-foot {
+    padding: 9px 16px;
+    gap: 6px;
+  }
+}
