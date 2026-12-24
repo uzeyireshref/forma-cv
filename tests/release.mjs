@@ -52,14 +52,10 @@ try {
   console.log(exe, version, 'settings OK')
   if (live) {
     await page.getByRole('button', { name: 'Güncellemeleri denetle' }).click()
-    await page.waitForFunction(
-      async () => {
-        const { status } = await window.forma.update('status')
-        return !['idle', 'checking'].includes(status)
-      },
-      undefined,
-      { timeout: 60000, polling: 200 },
-    )
+    await page
+      .locator('.update-panel [role="status"]')
+      .filter({ hasText: /En güncel sürümü|Güncelleme tamamlanamadı/ })
+      .waitFor({ timeout: 60000 })
     assert.equal((await page.evaluate(() => window.forma.update('status'))).status, 'current')
     console.log('GitHub release and signed manifest OK')
   }
