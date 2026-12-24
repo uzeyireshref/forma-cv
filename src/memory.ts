@@ -1,4 +1,5 @@
 import { fonts, templates, uid, type CV, type Section } from './model'
+import type { PageKeys } from './pdfIdentity'
 import type { Line, Preview } from './pdf'
 
 export type Difference = { field: string; before: string; after: string }
@@ -11,7 +12,9 @@ export type RecordItem = {
   role: 'user' | 'assistant' | 'event'
   text: string
   local?: boolean
+  noContext?: boolean
   diff?: Difference[]
+  version?: string
 }
 export type ChangeRef = MemoryKey & { event: RecordItem }
 
@@ -25,6 +28,76 @@ function open() {
   }))
 }
 const key = (id: MemoryKey) => [id.document, id.account]
+
+// Keep the original two-part v1 thread keys readable by older previews.
+// Separate key ranges let us list versions without loading document contents.
+async function access<T>(write: boolean, request: (store: IDBObjectStore) => IDBRequest<T>) {
+  const db = await open()
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction('threads', write ? 'readwrite' : 'readonly')
+    const result = request(tx.objectStore('threads'))
+    tx.oncomplete = () => resolve(result.result)
+    tx.onabort = () => reject(tx.error)
+  })
+}
+export const defaults = {
+  logging: true,
+  snapshots: true,
+  shareHistory: true,
+  mask: false,
+  date: false,
+  org: false,
+  role: false,
+  numbers: false,
+}
+export type Preferences = typeof defaults
+export async function preferences(id: MemoryKey): Promise<Preferences> {
+  return { ...defaults, ...(await access(false, (s) => s.get([...key(id), 'prefs']))) }
+}
+export const setPreferences = (id: MemoryKey, p: Preferences) =>
+  access(true, (s) => s.put(p, [...key(id), 'prefs']))
+export const readKeys = (document: string): Promise<PageKeys | undefined> =>
+  access(false, (s) => s.get([document, '', 'anchors']))
+export const saveKeys = (document: string, keys: PageKeys) =>
+  access(true, (s) => s.put(keys, [document, '', 'anchors']))
+export type Snapshot = { mode: 'cv'; cv: CV } | { mode: 'pdf'; data: Blob }
+export type Version = { id: string; time: number; label: string }
+function versionKey(id: MemoryKey, v: Version) {
+  return [...key(id), 'version', v.time, v.id, v.label]
+}
+function range(id: MemoryKey) {
+  const start = [...key(id), 'version']
+  return IDBKeyRange.bound(start, [...start, []])
+}
+export async function versions(id: MemoryKey): Promise<Version[]> {
+  const entries = await access(false, (s) => s.getAllKeys(range(id)))
+  return entries.reverse().map((k) => {
+    const [, , , time, token, label] = k as [string, string, string, number, string, string]
+    return { time, id: token, label }
+  })
+}
+export const checkpoint = (id: MemoryKey, v: Version, original: Snapshot) =>
+  access(true, (s) => s.add(original, versionKey(id, v)))
+export const dropVersion = (id: MemoryKey, v: Version) => access(true, (s) => s.delete(versionKey(id, v)))
+export const readVersion = (id: MemoryKey, v: Version): Promise<Snapshot | undefined> =>
+  access(false, (s) => s.get(versionKey(id, v)))
+async function copyVersions(from: MemoryKey, to: MemoryKey) {
+  const db = await open()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('threads', 'readwrite'),
+      store = tx.objectStore('threads')
+    const cursor = store.openCursor(range(from))
+    cursor.onsuccess = () => {
+      const c = cursor.result
+      if (!c) return
+      store.put(c.value, [...key(to), ...(c.key as IDBValidKey[]).slice(2)])
+      c.continue()
+    }
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+}
+
 export async function pdfKey(bytes: Uint8Array) {
   const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
   return 'pdf:' + Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
@@ -58,6 +131,7 @@ export async function eraseCV(id: string) {
   })
 }
 export async function recordUndo(ref: ChangeRef, back: boolean) {
+  if (!(await preferences(ref)).logging) return
   const { event } = ref
   return thread(ref, (items) => {
     if (!items.some((i) => i.id === event.id)) return items
@@ -75,7 +149,17 @@ export async function recordUndo(ref: ChangeRef, back: boolean) {
 }
 // Branch a saved PDF at this point in its history. Later edits stay with the new document.
 export async function savedCopy(from: string, to: string, account: string) {
-  const original = await thread({ document: from, account })
+  const source = { document: from, account },
+    target = { document: to, account }
+  const prefs = await preferences(source)
+  if (from !== to) {
+    const existing = await access(false, (s) => s.get([...key(target), 'prefs']))
+    if (!existing) await setPreferences(target, prefs)
+    if (prefs.snapshots && existing?.snapshots !== false) await copyVersions(source, target)
+    if (existing?.logging === false) return
+  }
+  if (!prefs.logging) return
+  const original = await thread(source)
   if (!original.length) return
   const saved: RecordItem = {
     id: uid(),
@@ -96,7 +180,7 @@ export async function savedCopy(from: string, to: string, account: string) {
 
 export function contextHistory(items: RecordItem[], scope: string) {
   return items
-    .filter((m) => m.scope === scope && !m.local)
+    .filter((m) => m.scope === scope && !m.local && !m.noContext)
     .slice(-6)
     .map(({ role, text, diff }) => ({
       role: role === 'user' ? 'user' : 'assistant',

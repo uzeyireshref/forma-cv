@@ -1,3 +1,4 @@
+import { enterEditor } from './enter-editor.mjs'
 import { _electron as electron } from 'playwright-core'
 import { PDFDocument } from 'pdf-lib'
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
@@ -14,6 +15,7 @@ const app = await electron.launch({
   timeout: 45000,
 })
 const page = await app.firstWindow()
+await enterEditor(page, true)
 page.setDefaultTimeout(16000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
@@ -63,11 +65,17 @@ try {
   assert.match(await text(), /İstanbul Bilgi Üniversitesi/)
   await btn('Yalın').click()
   await btn('Mira').click()
+  await btn('Karşılaştır').click()
+  await page.locator('.transfer .app-compare .sheet h1').first().waitFor()
+  await page.getByLabel('Sağ önizleme').selectOption('studio')
+  assert.equal(await page.locator('.transfer-tiles [aria-pressed=true]').count(),3)
+  await btn('Tek önizleme').click()
   await capture('output/pdf-aktarim.png')
   await input.fill('Deniz Ece')
   await btn('3 CV oluştur').click()
   await page.locator('.sheet.atlas, .sheet .atlas').first().waitFor()
   await page.reload()
+  await enterEditor(page)
   await page.locator('.sheet h1').first().waitFor()
   assert.match(await page.locator('.sheet h1').first().textContent(), /Deniz Ece/)
   await input.fill('Değişti')

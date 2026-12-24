@@ -18,3 +18,22 @@ __pycache__/
 Thumbs.db
 .DS_Store
 .env*
+
+# Local application data and personal documents
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.doc
+*.docx
+*.odt
+*.pfx
+*.p12
+*.credentials.json
+/user-data/
+/profiles/
+/private/
+/backups/
+/exports/
+/imports/

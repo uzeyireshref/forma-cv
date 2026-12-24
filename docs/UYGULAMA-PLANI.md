@@ -2,6 +2,8 @@
 
 23 Aralık 2026 · Windows masaüstü başlangıcı · Türkçe arayüz
 
+0.4 sonrasındaki teslimler, bağımlılıklar ve kabul testleri için [sekiz aşamalı editör planına](EDITOR-YOL-HARITASI.md) bakın.
+
 ## Başarı ölçütü
 
 Bir kullanıcı hesap açmadan kendi fotoğrafını, deneyimlerini, eğitimini ve yetkinliklerini girebilmeli, birkaç farklı iş başvurusu için aynı içeriğin kopyalarını hazırlayabilmeli ve gördüğü düzeni metni seçilebilen A4 PDF olarak kaydedebilmeli. Elindeki PDF'de yalnız bir satırı değiştirmek isteyen kullanıcıdan bütün CV'yi yeniden kurması istenmemeli.

@@ -1,74 +1,66 @@
 # Forma CV
 
-Forma CV, Windows için Türkçe bir özgeçmiş editörüdür. Bilgilerinizi bir kez girerek **10 farklı şablonda** CV hazırlayabilir, mevcut bir PDF’de tek bir satırı düzeltebilir veya aynı içeriği yeni bir tasarıma aktarabilirsiniz.
+Forma CV is a Windows desktop app for building résumés, editing existing PDFs, and creating tailored versions for different job applications. It includes 10 templates, a Turkish interface, and local text recognition for Turkish, Azerbaijani, and English.
 
-Örneğin aynı PDF’den fotoğraflı bir **Atlas** ve tek sütunlu, fotoğrafsız bir **Yalın** oluşturabilirsiniz. İki taslak ayrı kaydedilir. Bir başvuru için düzenlediğiniz metin diğerini etkilemez.
+[Quick start](#quick-start) · [Template catalog (PDF)](docs/media/Forma-CV-Katalog.pdf) · [Türkçe](README.tr.md) · [Kullanım kılavuzu](docs/KULLANIM.md)
 
-[Kurulum](#kurulum) · [Kullanım kılavuzu](docs/KULLANIM.md) · [10 şablonun PDF kataloğu](docs/media/Forma-CV-Katalog.pdf) · [Şablon galerisi](docs/media/sablonlar.png)
+![Forma CV home screen with options to create a résumé, open a PDF, and browse templates](docs/media/ana-sayfa.png)
 
-![Forma CV editöründe solda kişisel bilgiler, ortada A4 önizlemesi ve sağda tasarım seçenekleri](docs/media/editor.png)
+## Start with a draft or a PDF
 
-## Kurulum
+| Task | Where to start |
+| --- | --- |
+| Create a résumé | Choose **Boş CV oluştur** to start with a blank document, or **Örnek CV aç** to explore a fictional example. |
+| Try another layout | Open **Şablonlar**, filter by photo or column count, and choose a saved CV under **CV bilgileri**. Preview each page before creating an independent copy. |
+| Correct an existing PDF | Drop a PDF onto the home screen and choose **PDF düzenle**. Edit text, move supported objects, and save a separate copy. |
+| Turn a PDF into new drafts | Choose **Şablona aktar**, review the extracted fields, and select one or more templates. You can also split a file containing several résumés. |
+| Prepare a job application | Open **Başvuru** from a CV, create a tailored draft, and archive the PDF you sent. |
 
-Windows x64 üzerinde Git, Node.js ve npm gerekir. Proje Node.js 22.12 ve npm 11 ile test edildi. Depoya erişimi olan bir GitHub hesabıyla PowerShell’de şu komutları çalıştırın.
+Click text on the A4 preview to edit it in place. Reorder sections and experience entries by dragging or using the keyboard. **PDF kontrolü** lets you check links, page breaks, and extracted text before export.
+
+[Editor](docs/media/editor.png) · [Template gallery](docs/media/ana-sablonlar.png) · [PDF import](docs/media/pdf-aktarim.png) · [Layout comparison](docs/media/pdf-karsilastirma.png)
+
+## Quick start
+
+Use Windows x64 with Node.js and npm. The project has been tested with Node.js 22.12 and npm 11.
+
+Clone this repository or select **Code → Download ZIP** and extract it. Open PowerShell in the directory containing `package.json` and run these commands.
 
 ```powershell
-git clone https://github.com/uzeyireshref/forma-cv.git
-Set-Location forma-cv
 npm.cmd ci
 npm.cmd start
 ```
 
-İlk kurulumda bağımlılıklar indirilir. Uygulama açıldığında kurgusal bir örnek CV görürsünüz. CV hazırlama, PDF aktarımı, taranmış metni okuma ve PDF oluşturma çevrimdışı çalışır. Bu işlemler için ChatGPT hesabı gerekmez.
+The first command downloads the dependencies. The second builds and opens the desktop app. Draft editing, PDF import, OCR, and export work offline after installation.
 
-### Taşınabilir Windows paketi
+**Upgrading from 0.4** — Back up your local profile before opening it with a newer build. The new storage format is incompatible with the older app. To try the preview with a separate profile, run the following command after installing dependencies.
 
-Uygulamayı kapatıp proje klasöründe `npm.cmd run package` çalıştırın. Oluşan `release/Forma CV 0.4/Forma CV.exe` dosyasını açın. Başka bir bilgisayara taşırken **Forma CV 0.4** klasörünün tamamını kopyalayın. Taslaklar ve oturumlar Windows kullanıcı profilinde kalır.
+```powershell
+npm.cmd run package:preview -- --side-by-side
+```
 
-## İlk CV’nizi hazırlayın
+For preview 8, open `release/Forma CV 0.5 Onizleme 8/Forma CV.exe`. All 0.5 previews share one profile, so close the previous preview before opening another. To move the app, copy the entire application folder. Drafts stay in the Windows user profile.
 
-1. **CV’lerim → Boş CV oluştur** ile başlayın. Sol panelden iletişim bilgilerinizi, deneyimlerinizi ve eğitiminizi girin. **Bölüm ekle** ile projelerinizi veya yayınlarınızı ekleyin.
-2. **Şablonlar → Tümü** ile tasarımları karşılaştırın. Rengi, yazı tipini ve metin boyutunu ayarlayın. Önizlemedeki bir alana tıklayarak düzenleme formuna dönün.
-3. **PDF indir** ile A4 çıktısını kaydedin. Daha sonra aynı taslağa **CV’lerim** üzerinden ulaşabilirsiniz.
+## Local data and optional integrations
 
-## Mevcut PDF’nizi kullanın
+- **Storage.** Drafts, photos, archived PDFs, and saved conversations stay in the local app profile. Chat history and document versions have separate controls. Local drafts and history can contain sensitive information and have no additional app-level encryption.
+- **ChatGPT.** Sign in to request edits. Inspect the [outgoing content](docs/media/ai-paylasim.png), mask personal details, and choose whether to include up to six recent records from the same editing scope. The request includes the selected text or fields, your instruction, and any enabled context. Original PDF files and profile photos are excluded. [Review individual changes](docs/media/ai-onay.png) before applying them. Access depends on your account and workspace settings.
+- **GitHub.** Select repositories to import project descriptions and links. Private repositories require an authenticated GitHub CLI session and a separate confirmation before sharing private project details with ChatGPT.
 
-**PDF aç** ile en fazla 35 MB boyutundaki bir dosyayı seçin.
+## PDF limitations
 
-| Amaç | İzlenecek yol |
+PDF input is limited to 35 MB. Direct editing is intended for small changes. Moving a line does not reflow surrounding content. Some objects cannot be moved safely. Review names, dates, and column order after OCR, especially on scanned pages. The template import workflow gives you a fully editable draft when a layout needs substantial changes.
+
+## Development
+
+Forma CV uses Electron, React, TypeScript, Vite, PDFium, and Tesseract.js.
+
+| Command | Purpose |
 | --- | --- |
-| Mevcut düzeni koruyup bir satırı düzeltmek | Satıra tıklayın, metni düzenleyin ve **Uygula → Kopyayı kaydet** ile ayrı bir PDF oluşturun. |
-| Aynı bilgilerle farklı CV’ler hazırlamak | **Şablona aktar → Bilgileri kontrol et** adımında alanları gözden geçirin. Bir veya birkaç şablon seçip taslakları oluşturun. |
-| Bir dosyadaki farklı CV’leri ayırmak | **PDF metni ve sayfalar** sekmesinde her yeni özgeçmiş için **Bu sayfadan yeni CV başlat** seçeneğini işaretleyin. |
-| Taranmış belgeleri okumak | **Şablona aktar** sırasında metin azsa yerel OCR devreye girer. Gerekirse **OCR ile tekrar oku** seçeneğini kullanın. |
+| `npm.cmd run dev` | Preview the browser interface without desktop-only features. |
+| `npm.cmd run build` | Type-check the project and build the renderer. |
+| `npm.cmd test` | Run unit tests, isolated Electron scenarios, and PDF round-trip checks. |
+| `npm.cmd run package` | Build the standard Windows application folder. |
+| `npm.cmd run package:preview -- --side-by-side` | Build a versioned preview folder. |
 
-Metin tanıma Türkçe, Azerbaycanca ve İngilizceyi destekler. Özellikle taranmış veya çok sütunlu belgelerde adları, tarihleri, iletişim bilgilerini ve bölüm sınırlarını kaydetmeden önce kontrol edin.
-
-![Bir PDF’den birden fazla şablon seçerek bağımsız taslaklar oluşturma](docs/media/pdf-aktarim.png)
-
-## ChatGPT ve GitHub ile düzenleme
-
-**ChatGPT → ChatGPT ile devam et** üzerinden giriş yapın ve düzenlenecek alanı seçin. Örneğin **İş deneyimi** bölümünde şu talimatı deneyin.
-
-> Son işimdeki görevleri üç kısa maddeye indir. Şirket adını, unvanı ve tarihleri koru. Yeni bilgi ekleme.
-
-**Önce** ve **Öneri** görünümlerini karşılaştırın. **Değişiklikleri uygula** ile onaylayın. [Değişiklikler sekmesinde](docs/media/degisiklikler.png) eski ve yeni değerleri inceleyebilirsiniz. [GitHub’dan proje al](docs/media/github-projeler.png) ile profilinizdeki projeleri seçip açıklamalarını ve bağlantılarını CV’ye ekleyebilirsiniz.
-
-### Verileriniz nerede saklanır?
-
-- Taslaklar ve sohbetler bu bilgisayarda saklanır. Sohbetler belge ve ChatGPT hesabına göre ayrılır. **Geçmişi sil** etkin hesap ve belgenin sohbetini temizler.
-- ChatGPT’ye talimat gönderdiğinizde seçili alanın içeriği ve aynı kapsamdaki son altı kayıt paylaşılır. PDF dosyası ve profil fotoğrafı isteğe eklenmez. Kullanım, hesabınızın planına ve çalışma alanı izinlerine bağlıdır.
-- ChatGPT ve GitHub özellikleri internet bağlantısı kullanır. Özel depolar için GitHub CLI ile oturum açılması gerekir. [Kılavuzda](docs/KULLANIM.md) hesap izinleri, veri paylaşımı ve sorun giderme adımları bulunur.
-
-## Geliştirme ve testler
-
-Editör React ve TypeScript ile yazıldı. Electron masaüstü penceresini ve PDF çıktısını yönetir. PDFium sayfaları işler, Tesseract.js görüntülerdeki metni okur.
-
-| Komut | İşlevi |
-| --- | --- |
-| `npm.cmd run dev` | Tarayıcıda yerel arayüz önizlemesini açar. |
-| `npm.cmd run build` | TypeScript denetimini ve Vite derlemesini çalıştırır. |
-| `npm.cmd test` | Birim testlerini, ayrı profilde masaüstü testlerini ve PDF’lerin yeniden içe aktarım kontrollerini çalıştırır. |
-| `npm.cmd run package` | Windows x64 uygulama klasörünü oluşturur. |
-
-[Ürün ve uygulama planı](docs/UYGULAMA-PLANI.md) · [Tasarım araştırması ve kaynaklar](docs/ARASTIRMA.md) · [Kaynak kod haritası](docs/KULLANIM.md#kaynak-haritası)
+The screenshots and template catalog use fictional sample data. The [user guide](docs/KULLANIM.md), [development roadmap](docs/EDITOR-YOL-HARITASI.md), and [design references](docs/ARASTIRMA.md) are in Turkish.

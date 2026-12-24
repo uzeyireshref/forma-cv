@@ -9,8 +9,9 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test --test-concurrency=1 tests/chatgpt.test.mjs tests/changes.test.mjs tests/projects.test.mjs tests/import.test.mjs && node tests/desktop.mjs && node tests/roundtrip.mjs && node tests/ai.mjs && node tests/import.mjs",
-    "package": "npm run build && node scripts/package.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 tests/chatgpt.test.mjs tests/changes.test.mjs tests/projects.test.mjs tests/import.test.mjs tests/order.test.mjs tests/applications.test.mjs tests/preflight.test.mjs && node tests/drafts.mjs && node tests/sort.mjs && node tests/desktop.mjs && node tests/pdf-objects.mjs && node tests/pdf-move.mjs && node tests/pdf-selection.mjs && node tests/pdf-graphics.mjs && node tests/roundtrip.mjs && node tests/ai.mjs && node tests/memory.mjs && node tests/import.mjs && node tests/applications.mjs && node tests/preflight.mjs && node tests/home.mjs",
+    "package": "npm run build && node scripts/package.mjs",
+    "package:preview": "npm run build -- --outDir tmp/preview-dist && node scripts/package.mjs --preview"
   },
   "devDependencies": {
     "@embedpdf/pdfium": "^2.15.1",

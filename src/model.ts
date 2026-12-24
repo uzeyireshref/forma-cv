@@ -11,6 +11,8 @@ export const templates = [
   { id: 'focus', name: 'Odak', description: 'Yönetici · Fotoğrafsız', color: '#214777' },
 ] as const
 export type Template = (typeof templates)[number]['id']
+export type Column = 'main' | 'side'
+export const twoColumns = (template: Template) => ['atlas', 'sage', 'studio', 'peak'].includes(template)
 export const fonts = [
   'Şablon varsayılanı',
   'DM Sans Variable',
@@ -37,15 +39,26 @@ export type Profile = {
   linkedin: string
   photo: string
 }
+export type Job = { company: string; position: string; language: string; posting: string }
+export type Application = Job & {
+  sourceId: string
+  sourceTitle: string
+  sourceUpdated: number
+  baseline: { profile: Profile; sections: Section[] }
+  sentAt?: number
+}
 export type CV = {
+  application?: Application
   id: string
   title: string
   profile: Profile
   sections: Section[]
   template: Template
+  sectionColumns?: Partial<Record<Template, Record<string, Column>>>
   color: string
   font: number
   density: number
+  compact?: boolean
   photo: boolean
   updated: number
 }
@@ -133,14 +146,16 @@ export function sample() {
   cert.entries = [entry('UX Araştırmaları', 'Interaction Design Foundation', '2022')]
   return cv
 }
-export function move<T>(items: T[], index: number, delta: number) {
-  const next = [...items]
-  if (index + delta < 0 || index + delta >= items.length) return items
-  next.splice(index + delta, 0, ...next.splice(index, 1))
-  return next
+export function columnOf(cv: CV, section: string): Column {
+  if (!twoColumns(cv.template)) return 'main'
+  const custom = cv.sectionColumns?.[cv.template]?.[section]
+  if (custom === 'main' || custom === 'side') return custom
+  return ['lang', 'skills', 'cert'].includes(section) || (cv.template === 'peak' && section === 'school')
+    ? 'side'
+    : 'main'
 }
-export const hasContent = (s: Section) =>
-  s.text.trim() || s.entries.some((e) => [e.title, e.org, e.text, e.date].some((t) => t.trim()))
+export const entryVisible = (e: Entry) => [e.title, e.org, e.text, e.date].some((t) => t.trim())
+export const hasContent = (s: Section) => s.text.trim() || s.entries.some(entryVisible)
 export const colorOf = (cv: CV) => cv.color || templates.find((t) => t.id === cv.template)!.color
 export const photoFree = (id: Template) => ['pure', 'classic', 'peak', 'focus'].includes(id)
 export function filePhoto(file: File) {

@@ -12,12 +12,19 @@ const {
 } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { writeFile } = require('node:fs/promises')
+const { writeFile, stat } = require('node:fs/promises')
 protocol.registerSchemesAsPrivileged([
   { scheme: 'forma', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 const origin = 'forma://editor/'
-app.setName('Forma CV')
+const preview = require('../package.json').preview === true
+app.setName(preview ? 'Forma CV Onizleme' : 'Forma CV')
+if (preview) {
+  const profile = path.join(app.getPath('userData'), 'editor-preview')
+  require('node:fs').mkdirSync(profile, { recursive: true })
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
+}
 if (!app.requestSingleInstanceLock()) app.quit()
 app.whenReady().then(async () => {
   const dist = path.resolve(__dirname, '../dist')
@@ -48,6 +55,12 @@ app.whenReady().then(async () => {
     },
   })
   win.removeMenu()
+  if (preview) {
+    win.on('page-title-updated', (event) => {
+      event.preventDefault()
+      win.setTitle('Forma CV 0.5 · Önizleme')
+    })
+  }
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore()
     win.focus()
@@ -75,20 +88,60 @@ app.whenReady().then(async () => {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
+  // Give the renderer time to commit the last keystroke before beforeunload.
+  let draftPending = false
+  let waiting = false
+  let closing = false
+  win.on('close', (event) => {
+    if (closing || win.webContents.isCrashed() || (!draftPending && !waiting)) return
+    event.preventDefault()
+    if (waiting) return
+    waiting = true
+    win.webContents.send('draft-close')
+  })
+  const editorFrame = (event) =>
+    event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.startsWith(origin)
+  ipcMain.on('draft-pending', (event, pending) => {
+    if (editorFrame(event)) draftPending = pending === true
+  })
+  ipcMain.on('draft-close-ready', (event) => {
+    if (!waiting || !editorFrame(event)) return
+    waiting = false
+    closing = true
+    win.close()
+    closing = false
+  })
+  win.webContents.on('did-start-loading', () => {
+    draftPending = false
+    waiting = false
+  })
   win.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
       title: 'Forma CV',
-      message: 'Kaydedilmemiş PDF değişiklikleri silinecek. Çıkılsın mı?',
+      message: 'Kaydedilmemiş değişiklikler silinecek. Çıkılsın mı?',
       buttons: ['Düzenlemeye dön', 'Kaydetmeden çık'],
       cancelId: 0,
       defaultId: 0,
     })
     if (choice === 1) event.preventDefault()
   })
+  const renderPDF = () =>
+    win.webContents.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+      pageSize: 'A4',
+      margins: { top: 0, left: 0, right: 0, bottom: 0 },
+    })
+  ipcMain.handle('render-pdf', async (event) => {
+    if (!editorFrame(event)) throw Error('403')
+    return renderPDF()
+  })
   ipcMain.handle('save-pdf', async (event, title, bytes, source) => {
     if (event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(origin))
       throw Error('403')
+    if (!(bytes instanceof Uint8Array) || Buffer.from(bytes.subarray(0,5)).toString() !== '%PDF-')
+      throw Error('Kaydedilecek PDF bulunamadı.')
     const filename =
       String(title)
         .replace(/[\\/:*?"<>|\x00-\x1f]/g, '')
@@ -100,20 +153,22 @@ app.whenReady().then(async () => {
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     })
     if (canceled || !filePath) return false
-    if (source && path.resolve(filePath).toLowerCase() === path.resolve(source).toLowerCase()) {
-      throw Error('Kaynak PDF korunuyor. Lütfen farklı bir dosya adı seçin.')
-    }
-    const output = bytes
-      ? Buffer.from(bytes)
-      : await win.webContents.printToPDF({
-          printBackground: true,
-          preferCSSPageSize: true,
-          pageSize: 'A4',
-          margins: { top: 0, left: 0, right: 0, bottom: 0 },
+    if (source) {
+      const identity = (file) =>
+        stat(file, { bigint: true }).catch((error) => {
+          if (error.code !== 'ENOENT') throw error
         })
-    if (output.subarray(0, 5).toString() !== '%PDF-' || !/\.pdf$/i.test(filePath))
+      const [original, target] = await Promise.all([identity(source), identity(filePath)])
+      if (
+        path.resolve(filePath).toLowerCase() === path.resolve(source).toLowerCase() ||
+        (original && target && target.dev === original.dev && target.ino === original.ino)
+      ) {
+        throw Error('Kaynak PDF korunuyor. Lütfen farklı bir dosya adı seçin.')
+      }
+    }
+    if (!/\.pdf$/i.test(filePath))
       throw Error('PDF kaydedilemedi')
-    await writeFile(filePath, output)
+    await writeFile(filePath, bytes)
     return true
   })
   if (!process.argv.includes('--forma-test')) win.once('ready-to-show', () => win.show())

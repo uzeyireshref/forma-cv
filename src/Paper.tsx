@@ -1,17 +1,32 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EnvelopeSimple } from '@phosphor-icons/react/dist/csr/EnvelopeSimple'
 import { Phone } from '@phosphor-icons/react/dist/csr/Phone'
 import { MapPin } from '@phosphor-icons/react/dist/csr/MapPin'
 import { Globe } from '@phosphor-icons/react/dist/csr/Globe'
 import { LinkedinLogo } from '@phosphor-icons/react/dist/csr/LinkedinLogo'
-import { colorOf, fonts, hasContent, photoFree, type CV, type Section } from './model'
+import {
+  colorOf,
+  columnOf,
+  entryVisible,
+  fonts,
+  hasContent,
+  photoFree,
+  twoColumns,
+  type CV,
+  type Section,
+} from './model'
 import './paper.css'
+import { SortLayer } from './SortLayer'
+import type { Place } from './order'
+import { contactHref } from './pdfLinks'
 
 export const WIDTH = 793,
   HEIGHT = 1122
-type Block = { id: string; part: ReactNode; keep?: boolean; style?: string }
+type Block = { id: string; part: ReactNode; keep?: boolean; style?: string; entry?: string }
+type PickField = (id: string, target?: HTMLElement) => void
 type Columns = { main: Block[]; side: Block[] }
 function chunks(line: string) {
+  if (contactHref('project', line)) return [line.trim()]
   const parts = []
   let remaining = line.trim()
   while (remaining.length > 380) {
@@ -25,9 +40,11 @@ function chunks(line: string) {
 }
 function blocks(s: Section, compact: boolean): Block[] {
   const out: Block[] = []
-  const add = (part: ReactNode, style: string, keep = false) => out.push({ part, style, keep, id: s.id })
+  let entry: string | undefined
+  const add = (part: ReactNode, style: string, keep = false) =>
+    out.push({ part, style, keep, id: s.id, entry })
   if (!hasContent(s)) return out
-  if (s.title) add(<h2>{s.title}</h2>, 'heading', true)
+  if (s.title) add(<h2 data-field="title">{s.title}</h2>, 'heading', true)
   if (s.kind === 'list' && !compact) {
     for (const line of chunks(
       s.text
@@ -41,63 +58,90 @@ function blocks(s: Section, compact: boolean): Block[] {
     for (const line of s.text.split('\n').flatMap(chunks)) add(line, s.kind === 'list' ? 'item' : 'text')
   }
   for (const e of s.entries) {
+    if (!entryVisible(e)) continue
+    entry = e.id
     const paras = e.text.split('\n').flatMap(chunks)
+    const orgLink = contactHref('project', e.org)
     if (e.title || e.org || e.date)
       add(
         <>
           <div className="jobline">
-            {e.title && <h3>{e.title}</h3>}
-            {e.date && <time>{e.date}</time>}
+            {e.title && <h3 data-field="title">{e.title}</h3>}
+            {e.date && <time data-field="date">{e.date}</time>}
           </div>
-          {e.org && <div className="org">{e.org}</div>}
+          {e.org && (
+            <div className="org" data-field="org">
+              {orgLink ? (
+                <a
+                  href={orgLink}
+                  draggable={false}
+                  onClick={(ev) => ev.preventDefault()}
+                  style={{ color: 'inherit' }}
+                >
+                  {e.org}
+                </a>
+              ) : (
+                e.org
+              )}
+            </div>
+          )}
         </>,
         'job',
         !!paras.length,
       )
     for (const [index, line] of paras.entries()) {
-      if (/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(line))
+      const href = contactHref('project', line)
+      if (href)
         add(
           <a
-            href={line}
+            href={href}
+            draggable={false}
             onClick={(e) => e.preventDefault()}
             style={{ color: 'var(--ink)', textDecoration: 'underline' }}
           >
-            {line.slice(8)}
+            {line.replace(/^https:\/\/github\.com\//, 'github.com/')}
           </a>,
           'text',
         )
-      else
-        add(
-          line,
-          s.id === 'jobs' ? 'bullet' : 'text',
-          /^https:\/\/github\.com\//.test(paras[index + 1] || ''),
-        )
+      else add(line, s.id === 'jobs' ? 'bullet' : 'text', !!contactHref('project', paras[index + 1] || ''))
     }
   }
   return out
 }
 function layout(cv: CV): Columns {
   const { template: t, profile: p } = cv
-  const dual = ['atlas', 'sage', 'studio', 'peak'].includes(t)
+  const dual = twoColumns(t)
   const photo = !!p.photo && cv.photo && !photoFree(t) && <img src={p.photo} alt="" className="portrait" />
   const name = (
     <div className="who">
       <h1>
-        {p.first}
+        {p.first && <span data-field="first">{p.first}</span>}
         {p.first && p.last ? ' ' : ''}
-        {p.last}
+        {p.last && <span data-field="last">{p.last}</span>}
       </h1>
-      {p.role && <div className="position">{p.role}</div>}
+      {p.role && (
+        <div className="position" data-field="role">
+          {p.role}
+        </div>
+      )}
     </div>
   )
   const contact = [p.email, p.phone, p.location, p.site, p.linkedin]
     .map((v, i) => {
       const Icon = [EnvelopeSimple, Phone, MapPin, Globe, LinkedinLogo][i]
+      const field = ['email', 'phone', 'location', 'site', 'linkedin'][i]
+      const href = contactHref(field, v)
       return (
         v.trim() && (
-          <span key={i}>
+          <span key={i} data-field={field}>
             {!photoFree(t) && <Icon size="1.15em" />}
-            {v}
+            {href ? (
+              <a href={href} draggable={false} onClick={(event) => event.preventDefault()}>
+                {v}
+              </a>
+            ) : (
+              v
+            )}
           </span>
         )
       )
@@ -142,13 +186,13 @@ function layout(cv: CV): Columns {
     })
   }
   for (const s of cv.sections) {
-    const small = dual && (['lang', 'skills', 'cert'].includes(s.id) || (t === 'peak' && s.id === 'school'))
+    const small = columnOf(cv, s.id) === 'side'
     const target = small ? side : main
     target.push(...blocks(s, small))
   }
   return { main, side }
 }
-function Page({ cv, cols, pick }: { cv: CV; cols: Columns; pick?: (id: string) => void }) {
+function Page({ cv, cols, pick }: { cv: CV; cols: Columns; pick?: PickField }) {
   const style = {
     '--ink': colorOf(cv),
     '--cv-font': cv.font ? '"' + fonts[cv.font] + '"' : undefined,
@@ -157,20 +201,36 @@ function Page({ cv, cols, pick }: { cv: CV; cols: Columns; pick?: (id: string) =
   const column = (key: keyof Columns) => (
     <div className={'column ' + key}>
       {cols[key].map((block, i) => (
-        <div key={i} className={'block ' + block.style} data-part={block.id} onClick={() => pick?.(block.id)}>
+        <div
+          key={i}
+          className={'block ' + block.style}
+          data-part={block.id}
+          data-entry={block.entry}
+          data-field={['text', 'bullet', 'item'].includes(block.style || '') ? 'text' : undefined}
+          onClick={(event) => pick?.(block.id, event.target as HTMLElement)}
+        >
           {block.part}
         </div>
       ))}
     </div>
   )
   return (
-    <article className={'paper ' + cv.template} style={style}>
+    <article className={'paper ' + cv.template + (cv.compact ? ' compact-spacing' : '')} style={style}>
       {cv.template === 'peak' && (
-        <div className="masthead block" onClick={() => pick?.('person')}>
+        <div
+          className="masthead block"
+          data-part="person"
+          onClick={(event) => pick?.('person', event.target as HTMLElement)}
+        >
           <h1>
-            {cv.profile.first} {cv.profile.last}
+            <span data-field="first">{cv.profile.first}</span>{' '}
+            <span data-field="last">{cv.profile.last}</span>
           </h1>
-          {cv.profile.role && <div className="position">{cv.profile.role}</div>}
+          {cv.profile.role && (
+            <div className="position" data-field="role">
+              {cv.profile.role}
+            </div>
+          )}
         </div>
       )}
       {column('main')}
@@ -211,19 +271,23 @@ export function Paper({
   scale,
   pick,
   onCount,
+  place,
+  stopSorting,
 }: {
   cv: CV
   scale: number
-  pick: (id: string) => void
+  pick: PickField
   onCount: (n: number, bad: boolean) => void
+  place?: Place
+  stopSorting?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pages, setPages] = useState<Columns[]>([])
+  const all = useMemo(() => layout(cv), [cv])
   useLayoutEffect(() => {
     let active = true
     const measure = () => {
       if (!active) return
-      const all = layout(cv)
       const main = paginate(ref.current!.querySelector('.main')!, all.main)
       const side = paginate(ref.current!.querySelector('.side')!, all.side)
       const count = Math.max(main.pages.length, side.pages.length)
@@ -233,23 +297,26 @@ export function Paper({
       onCount(count, main.overflow || side.overflow)
     }
     measure()
-    document.fonts.ready.then(measure)
+    if (document.fonts.status === 'loading') void document.fonts.ready.then(measure)
     return () => {
       active = false
     }
-  }, [cv, onCount])
+  }, [all, onCount])
   return (
     <>
       <div className="measure" aria-hidden="true" ref={ref}>
-        <Page cv={cv} cols={layout(cv)} />
+        <Page cv={cv} cols={all} />
       </div>
       {pages.map((cols, i) => (
         <div className="sheet" key={i} style={{ width: scale * WIDTH, height: scale * HEIGHT }}>
           <div className="zoom" style={{ transform: 'scale(' + scale + ')' }}>
-            <Page cv={cv} cols={cols} pick={pick} />
+            <Page cv={cv} cols={cols} pick={place ? undefined : pick} />
           </div>
         </div>
       ))}
+      {place && stopSorting && (
+        <SortLayer key={cv.id} cv={cv} place={place} stop={stopSorting} pages={pages} scale={scale} />
+      )}
     </>
   )
 }

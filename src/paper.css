@@ -157,6 +157,16 @@
 .paper .details svg {
   flex: none;
 }
+.paper .details span,
+.paper .details a {
+  min-width: 0;
+  max-width: 100%;
+}
+.paper .details a {
+  color: inherit;
+  text-decoration: none;
+  cursor: inherit;
+}
 .paper:is(.atlas, .studio, .sage) {
   grid-template-columns: 34% 66%;
   background: linear-gradient(to right, var(--ink) 34%, white 34%);
@@ -194,6 +204,12 @@
 }
 .paper .side .jobline {
   display: block;
+}
+.paper .side .bullet:before {
+  background: currentColor;
+}
+.paper .side .text a {
+  color: inherit !important;
 }
 .paper .side h2 {
   padding-bottom: 0.65em;
@@ -658,6 +674,23 @@
 }
 .focus .bullet {
   padding-top: 0.23em;
+}
+.paper.compact-spacing {
+  line-height: 1.32;
+}
+.paper.compact-spacing .column .heading {
+  padding-top: 0.8em;
+  padding-bottom: 0.1em;
+}
+.paper.compact-spacing .column .job {
+  padding-top: 0.48em;
+}
+.paper.compact-spacing .column :is(.text, .bullet, .item) {
+  padding-top: 0.16em;
+  line-height: 1.34;
+}
+.paper.compact-spacing .details {
+  row-gap: 0.25em;
 }
 .measure {
   position: fixed;

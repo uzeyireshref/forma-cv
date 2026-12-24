@@ -36,7 +36,6 @@ import {
   filePhoto,
   fonts,
   photoFree,
-  move,
   section,
   sample,
   templates,
@@ -47,6 +46,8 @@ import {
   type Section,
 } from './model'
 import { Thumb } from './Paper'
+import { detached } from './applications'
+import { adjacent, choices, reorder, type Item, type Place } from './order'
 export function Modal({
   close,
   title,
@@ -120,6 +121,11 @@ export function Folder({
                 {d.title || 'İsimsiz CV'}
                 <small>
                   {d.profile.first} {d.profile.last} · {new Date(d.updated).toLocaleDateString('tr-TR')}
+                  {d.application
+                    ? (d.application.sentAt ? ' · Gönderildi' : ' · Başvuru') + ' · ' + d.application.language
+                    : docs.some((x) => x.application?.sourceId === d.id)
+                      ? ' · Ana CV'
+                      : ''}
                 </small>
               </span>
               {cv.id === d.id && <Check />}
@@ -141,13 +147,7 @@ export function Folder({
               </>
             ) : (
               <>
-                <button
-                  className="icon"
-                  title="Kopyala"
-                  onClick={() =>
-                    choose({ ...d, id: uid(), updated: Date.now(), title: d.title + ' (kopya)' })
-                  }
-                >
+                <button className="icon" title="Kopyala" onClick={() => choose(detached(d))}>
                   <Copy />
                 </button>
                 <button className="icon" title="Taslağı sil" onClick={() => setConfirm(d.id)}>
@@ -161,23 +161,24 @@ export function Folder({
   )
 }
 type Edit = { cv: CV; update: (change: Partial<CV>) => void }
-function Order({
-  i,
-  n,
-  shift,
-  remove,
-}: {
-  i: number
-  n: number
-  shift: (d: number) => void
-  remove?: () => void
-}) {
+function Order({ cv, item, place, remove }: { cv: CV; item: Item; place: Place; remove?: () => void }) {
+  const options = choices(cv, item)
+  const slots = options?.lanes.find((l) => l.column === options.home)?.slots
+  function shift(delta: number) {
+    const to = adjacent(cv, item, delta)
+    if (to) place(item, to)
+  }
   return (
     <div className="row tight">
-      <button className="icon" title="Yukarı taşı" disabled={!i} onClick={() => shift(-1)}>
+      <button className="icon" title="Yukarı taşı" disabled={!options?.position} onClick={() => shift(-1)}>
         <ArrowUp />
       </button>
-      <button className="icon" title="Aşağı taşı" disabled={i === n - 1} onClick={() => shift(1)}>
+      <button
+        className="icon"
+        title="Aşağı taşı"
+        disabled={!options || !slots?.[options.position + 1]}
+        onClick={() => shift(1)}
+      >
         <ArrowDown />
       </button>
       {remove && (
@@ -197,6 +198,7 @@ function Personal({ cv, update, notify }: Edit & { notify: (s: string) => void }
       <span className="field">
         {icon}
         <input
+          data-field={key}
           value={p[key]}
           placeholder={placeholder}
           onChange={(e) => update({ profile: { ...p, [key]: e.target.value } })}
@@ -207,7 +209,12 @@ function Personal({ cv, update, notify }: Edit & { notify: (s: string) => void }
   return (
     <div className="form">
       <div className="row photo-row">
-        <button className="avatar" aria-label="Fotoğraf yükle" onClick={() => ref.current?.click()}>
+        <button
+          className="avatar"
+          data-field="photo"
+          aria-label="Fotoğraf yükle"
+          onClick={() => ref.current?.click()}
+        >
           {p.photo ? <img alt="" src={p.photo} /> : <User />}
           <span>
             <Camera weight="fill" />
@@ -273,7 +280,11 @@ export function Editor({
   open,
   pick,
   notify,
-}: Edit & { open: string; pick: (s: string) => void; notify: (s: string) => void }) {
+  place = (item, to) => {
+    const patch = reorder(cv, item, to)
+    if (patch) update(patch)
+  },
+}: Edit & { open: string; pick: (s: string) => void; notify: (s: string) => void; place?: Place }) {
   function accordion(id: string, title: string, content: ReactNode, count = 0) {
     const Icon = icons[id] || Rows,
       active = open === id
@@ -289,7 +300,7 @@ export function Editor({
       </section>
     )
   }
-  function panel(s: Section, i: number) {
+  function panel(s: Section) {
     const patch = (a: Partial<Section>) =>
       update({ sections: cv.sections.map((x) => (x.id === s.id ? { ...x, ...a } : x)) })
     const labels =
@@ -305,12 +316,12 @@ export function Editor({
         <div className="row">
           <label className="grow">
             Bölüm başlığı
-            <input value={s.title} onChange={(e) => patch({ title: e.target.value })} />
+            <input data-field="title" value={s.title} onChange={(e) => patch({ title: e.target.value })} />
           </label>
           <Order
-            i={i}
-            n={cv.sections.length}
-            shift={(d) => update({ sections: move(cv.sections, i, d) })}
+            cv={cv}
+            item={{ section: s.id }}
+            place={place}
             remove={
               !icons[s.id] ? () => update({ sections: cv.sections.filter((x) => x.id !== s.id) }) : undefined
             }
@@ -319,7 +330,12 @@ export function Editor({
         {s.kind !== 'jobs' ? (
           <label>
             {s.kind === 'list' ? 'Her satıra bir öğe yazın' : 'Kısa mesleki özet'}
-            <textarea rows={8} value={s.text} onChange={(e) => patch({ text: e.target.value })} />
+            <textarea
+              data-field="text"
+              rows={8}
+              value={s.text}
+              onChange={(e) => patch({ text: e.target.value })}
+            />
           </label>
         ) : (
           <>
@@ -327,28 +343,33 @@ export function Editor({
               const change = (key: string, v: string) =>
                 patch({ entries: s.entries.map((x) => (x.id === e.id ? { ...e, [key]: v } : x)) })
               return (
-                <div key={e.id} className="entry form">
+                <div key={e.id} className="entry form" data-entry={e.id}>
                   <div className="row between">
                     <b>Kayıt {j + 1}</b>
                     <Order
-                      i={j}
-                      n={s.entries.length}
-                      shift={(d) => patch({ entries: move(s.entries, j, d) })}
+                      cv={cv}
+                      item={{ section: s.id, entry: e.id }}
+                      place={place}
                       remove={() => patch({ entries: s.entries.filter((x) => x.id !== e.id) })}
                     />
                   </div>
                   <label>
                     {labels[0]}
-                    <input value={e.title} onChange={(ev) => change('title', ev.target.value)} />
+                    <input
+                      data-field="title"
+                      value={e.title}
+                      onChange={(ev) => change('title', ev.target.value)}
+                    />
                   </label>
                   <label>
                     {labels[1]}
-                    <input value={e.org} onChange={(ev) => change('org', ev.target.value)} />
+                    <input data-field="org" value={e.org} onChange={(ev) => change('org', ev.target.value)} />
                   </label>
                   <label>
                     Tarih
                     <input
                       placeholder="2022 – Günümüz"
+                      data-field="date"
                       value={e.date}
                       onChange={(ev) => change('date', ev.target.value)}
                     />
@@ -356,6 +377,7 @@ export function Editor({
                   <label>
                     Açıklama
                     <textarea
+                      data-field="text"
                       rows={4}
                       placeholder={s.id === 'jobs' ? 'Her satıra bir görev veya somut sonuç yazın.' : ''}
                       value={e.text}
@@ -483,6 +505,15 @@ export function Design({ cv, update }: Edit) {
             <option value="1.1">Büyük</option>
           </select>
         </label>
+        <div className="row between">
+          <h3>Dar aralık</h3>
+          <button
+            role="switch"
+            aria-label="Dar aralık"
+            aria-checked={!!cv.compact}
+            onClick={() => update({ compact: !cv.compact })}
+          />
+        </div>
         <div className="row between">
           <h3>
             <ImageSquare />

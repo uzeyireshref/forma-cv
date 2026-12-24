@@ -17,6 +17,190 @@
 }
 .pdfWork .controls {
   display: flex;
+  flex-wrap: wrap;
+}
+.object-plane,
+.object-preview,
+.photo-target,
+.object-frame,
+.object-hover,
+.object-part,
+.object-link {
+  position: absolute;
+}
+.photo-target {
+  color: white;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.photo-target:hover,
+.photo-target:focus-visible {
+  opacity: 1;
+  background: #043c3990;
+  outline: 2px solid var(--accent);
+}
+.photo-target svg {
+  width: 24px;
+  height: 24px;
+}
+.object-plane {
+  inset: 0;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  outline: none;
+}
+.object-plane:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.object-preview,
+.object-hover,
+.object-part,
+.object-link {
+  pointer-events: none;
+}
+.object-preview {
+  inset: 0;
+  height: 100%;
+}
+.object-ghost {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0.64;
+  pointer-events: none;
+}
+.object-hover {
+  outline: 1px solid var(--accent);
+  background: #29cdba26;
+}
+.object-frame {
+  outline: 2px solid var(--accent);
+  cursor: grab;
+  background: #29cdba0a;
+}
+.object-frame:active {
+  cursor: grabbing;
+}
+.object-frame.blocked {
+  outline-color: #b63e2d;
+  background: #f3977728;
+}
+.object-part {
+  outline: 1px dashed var(--accent);
+}
+.object-link {
+  outline: 2px dashed #c17000;
+  background: #faca442e;
+}
+.object-resize {
+  position: absolute;
+  bottom: -7px;
+  right: -7px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  box-shadow: 0 2px 4px #073a3622;
+  cursor: nwse-resize;
+}
+.object-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.object-panel small,
+.object-info {
+  font-size: 13px;
+  line-height: 1.52;
+  color: var(--muted);
+}
+.object-info {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: #127267;
+}
+.object-info:empty {
+  display: none;
+}
+.object-panel .pair {
+  gap: 10px;
+}
+.object-panel .outline,
+.object-panel .primary {
+  padding: 0 8px;
+  font-size: 14px;
+}
+.object-panel input[type='number'],
+.object-panel input[type='search'] {
+  height: 37px;
+  min-width: 0;
+  padding: 6px 10px;
+}
+.object-panel .object-scale {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.object-scale output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.object-panel input[type='range'] {
+  grid-column: 1/-1;
+  accent-color: var(--accent);
+  height: 17px;
+  padding: 0;
+  cursor: pointer;
+}
+.object-panel label.row {
+  flex-direction: row;
+  font-size: 13px;
+  cursor: pointer;
+}
+.object-panel .row input[type='checkbox'] {
+  flex-shrink: 0;
+  margin: 0;
+}
+.object-list {
+  max-height: 305px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px;
+}
+.object-list label {
+  padding: 7px;
+  border-radius: 5px;
+}
+.object-list label:has(:checked),
+.object-list label:hover {
+  background: var(--hover);
+}
+.object-list span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.object-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 8px 0;
+  z-index: 1;
+}
+@media screen and (max-width: 980px) {
+  .pdfWork .controls .outline svg {
+    display: none;
+  }
 }
 .pdfWork .row input[type='checkbox'] {
   height: 18px;
@@ -25,6 +209,7 @@
 }
 .pdfPage {
   position: relative;
+  isolation: isolate;
   margin: 15px auto;
   background: white;
   box-shadow: 0 2px 10px #15293818;
@@ -39,6 +224,139 @@
 .hit {
   position: absolute;
   border-radius: 0;
+  touch-action: none;
+}
+.can-move .hit:not(:disabled),
+.move-target {
+  cursor: grab;
+}
+.can-move .hit:active,
+.move-target:active {
+  cursor: grabbing;
+}
+.move-toggle[aria-pressed='true'] {
+  color: #00695d;
+  background: #daf5f0;
+  border-color: #78c2b7;
+  opacity: 1;
+}
+.pdfPage .hit.move-origin {
+  background: #ecf3f496;
+  outline: 1px dashed #74969e;
+  box-shadow: none;
+}
+.pdfPage.can-move {
+  overflow: clip;
+}
+.move-mask {
+  position: absolute;
+  pointer-events: none;
+}
+.pdf-guide {
+  position: absolute;
+  background: #008d84;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.pdf-guide.v {
+  top: 0;
+  height: 100%;
+  width: 1px;
+  margin: 0;
+}
+.pdf-guide.h {
+  left: 0;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+}
+.move-target {
+  position: absolute;
+  touch-action: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 2px 6px #05271f22;
+  user-select: none;
+}
+.move-target.blocked {
+  outline-color: #be412b;
+  opacity: 0.8;
+}
+.move-target canvas {
+  height: 100%;
+  pointer-events: none;
+}
+.move-panel .move-sample {
+  font:
+    620 16px/1.45 'DM Sans Variable',
+    sans-serif;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.move-panel h3 {
+  color: var(--accent);
+}
+.move-panel input,
+.move-offset {
+  font-variant-numeric: tabular-nums;
+}
+.move-offset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 10px;
+}
+.move-offset b {
+  color: #304054;
+  margin-left: 4px;
+}
+.move-state,
+.move-panel .notice {
+  padding: 11px 13px;
+  background: #e8f6f3;
+  color: #075f56;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+.pdfMode .move-panel .notice {
+  background: #fff0ec;
+  color: #993d27;
+  margin: 0;
+}
+.pdfMode .panel > .move-state {
+  margin: 0 0 16px;
+}
+@media screen and (max-width: 1100px) {
+  .pdfWork .controls {
+    padding: 12px 12px 4px;
+    gap: 6px;
+  }
+  .pdfWork .controls .outline {
+    padding: 0 10px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .pdfWork .controls .row {
+    gap: 4px;
+  }
+  .pdfMode .toolbar {
+    gap: 5px;
+  }
+  .pdfMode .toolbar .brand {
+    margin: 0;
+    font-size: 19px;
+  }
+  .pdfMode .toolbar .outline,
+  .pdfMode .toolbar .primary {
+    font-size: 13px;
+    padding: 0 10px;
+  }
 }
 .hit:hover:not(:disabled),
 .hit.picked {

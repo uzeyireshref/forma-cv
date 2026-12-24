@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forma CV · PDF’de fotoğraf ve grup taşıma</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f2f5f6;margin:0;color:#19343e;font:16px/1.62 "Segoe UI",sans-serif}
+main{margin:auto;max-width:1050px;padding:36px 40px}
+header,nav,.status{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #cddddf;padding:0 0 18px}
+header b{font-size:23px;letter-spacing:-1px}
+em,h2 span{font-style:normal;color:#00776a}
+small{font-size:14px;color:#516573}
+h1,h2,h3{line-height:1.18;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(31px,4vw,46px);margin:32px 0 12px}
+h2{font-size:clamp(22px,3vw,28px);margin:0 0 12px}
+h2 span{margin-right:10px;font-size:.75em;vertical-align:middle;letter-spacing:.01em}
+p{margin:9px 0 16px;max-width:86ch}
+.lead{font-size:18px;color:#3c5965;max-width:84ch}
+section{margin-top:28px;background:#fff;border:1px solid #dce5e7;border-radius:17px;padding:28px}
+.triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:26px 0}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:240px;border-radius:6px;margin:auto}
+figcaption{text-align:center;font-size:14px;margin-top:12px;color:#536570}
+figcaption b{font-size:16px;color:#183944;display:block}
+a{color:#006d60}
+.summary{border-left:3px solid #0a8071;padding:10px 16px;background:#edf8f5;font-size:15px;margin:14px 0 0}
+button{font:600 14px "Segoe UI",sans-serif;border:0;border-radius:7px;padding:10px 16px;background:#ebf1f3;color:#3d515c;cursor:pointer}
+button[aria-pressed=true]{background:#006f62;color:white}
+nav{margin:22px 0 12px}
+label{font-size:14px;display:flex;gap:7px;align-items:center;cursor:pointer}
+input{width:17px;height:17px;accent-color:#00776a}
+.group{position:relative;border:1px solid #dde6e8;border-radius:10px;overflow:hidden}
+.group img{display:block;width:100%}
+.hit{position:absolute;top:73.82%;left:6%;width:17%;height:12.94%;background:#ff824c29;outline:2px dashed #b43a12}
+#detail{font-size:15px;line-height:1.5;margin-top:14px;min-height:45px}
+li{margin:8px 0}
+ol,ul{padding-left:21px}
+details{border-top:1px solid #dbe4e7;margin-top:24px;padding:14px 0;font-size:15px}
+summary{font-weight:650;cursor:pointer}
+code{font-size:13px;overflow-wrap:anywhere}
+footer{padding:15px 4px 0;color:#536773;font-size:13px}
+@media(max-width:640px){
+main{padding:22px 15px}section{padding:18px 15px;margin-top:20px}
+.triptych{gap:8px}figcaption{font-size:11px}figcaption b{font-size:12px}
+.lead{font-size:16px}button{padding:9px 12px}label{font-size:13px}
+}
+@media print{main{padding:0}body{font-size:12px;background:white}section{break-inside:avoid;padding:15px}nav{display:none}figure img{width:150px}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Forma <em>CV</em></b><small>Teknik inceleme · 0.5.0-preview.4 · 24 Aralık 2026</small></header>
+<h1>PDF’de fotoğrafları ve grupları taşırken ne oluyor?</h1>
+<p class="lead">En basit örnekte fotoğrafı kayıpsız taşıdık. Çerçeveli bir portrede kırpma alanı, bağlantılı bir grupta ise tıklanabilir alan eski konumda kaldı. Editör bu ilişkileri otomatik olarak belirleyip doğrulayana kadar serbest taşımayı bağımsız metinlerle sınırlıyoruz.</p>
+<section>
+<h2><span>01</span>Portre ve kırpma alanı</h2>
+<p>Atlas şablonunda portreyi 12 punto sağa taşıdık. Aşağıdaki kesitlerde eski ve yeni konumları hizaladık. Böylece hareketin kendisi yerine görüntüdeki farkı görebilirsiniz.</p>
+<div class="triptych">
+<figure><img src="media/portre-ilk.png" alt="Özgün daire içinde ortalanmış portre"><figcaption><b>Özgün portre</b>240 × 240 piksel</figcaption></figure>
+<figure><img src="media/portre-kirpma.png" alt="Sağ tarafı eksilen dairesel portre"><figcaption><b>Yalnız görsel taşındı</b>9.932 farklı piksel</figcaption></figure>
+<figure><img src="media/portre-birlikte.png" alt="Kırpma alanı ile taşınmış portre"><figcaption><b>Kırpma da taşındı</b>151 farklı piksel</figcaption></figure>
+</div>
+<p>İkinci denemede kalan 151 farklı pikselin tamamı dairenin kenarına iki pikselden daha yakındı. Kırpma bölgesi olmayan dikdörtgen kontrol görselini 36 punto taşıdığımızda 32.400 pikselin tamamı eşleşti.</p>
+<div class="summary">On şablon ve bir uzun belge incelendi. İlk sayfasında görsel bulunan yedi dosyanın hepsinde kırpma yolu vardı. Beşinde bir, ikisinde iki yol saydık. Bu sayılar yalnızca test kümesini tanımlar.</div>
+</section>
+<section>
+<h2><span>02</span>Görüntü hareket etti, bağlantı yerinde kaldı</h2>
+<p>Aynı fotoğraf, çerçeve ve başlıktan oluşan grubu örnek sayfada iki kez kullandık. Soldaki gruba bağlı bağlantı alanını turuncu kesik çizgi gösteriyor. İki görünüm arasında geçiş yapın.</p>
+<nav><div><button id="before" aria-pressed="false">Önce</button> <button id="after" aria-pressed="true">110 pt sağa taşı</button></div>
+<label><input type="checkbox" id="show" checked>Bağlantı alanını göster</label></nav>
+<div class="group"><img id="scene" src="media/grup-son.png" alt="Taşınan grup ve yerinde kalan ikinci grup"><div class="hit" aria-hidden="true"></div></div>
+<p id="detail" role="status"></p>
+<p>Grubun 48.200 piksellik kesiti yeni konumunda birebir eşleşti. İkinci kullanım da yerinde kaldı. Fakat PDF bağlantısının sol sınırı 50 puntoda kaldı. Başlığı tıklayan kişi bağlantıyı artık açamaz. Bu nedenle yalnız görünümü kontrol etmek yeterli değil.</p>
+</section>
+<section>
+<h2><span>03</span>Forma CV’de ne eksik?</h2>
+<p>Mevcut editör metin satırlarını seçime açıyor. Görselleri ve grupları çakışma denetiminde kullanıyor. Şablona aktarımda bir portreyi tanıyabilmek, görselin bağlı olduğu çerçeve ve bağlantıyı da güvenle seçebildiğimiz anlamına gelmiyor.</p>
+<ol>
+<li><b>Önce bağımsız görseller.</b> Sayfa arka planlarını, taranmış sayfaları ve başka içeriklerle kesişen görselleri ayırın. Yalnız ilişkisiz dikdörtgen fotoğrafları destekleyin.</li>
+<li><b>Ardından kırpılmış portreler.</b> Fotoğrafla birlikte hareket etmesi gereken kırpma yollarını saptayın. Görüntüyü önceki ve yeni konumda karşılaştırın. Çerçeve ayrı bir çizimse kullanıcıya birlikte seçilen nesneleri gösterin.</li>
+<li><b>Sonra karmaşık gruplar.</b> Hiyerarşiyi, tekrar kullanılan örnekleri ve bağlantı köşelerini denetleyin. Her seçimde hareket eden öğeleri vurgulayın. İlişki belirsizse dosyaya değişiklik uygulamayın.</li>
+</ol>
+<div class="summary">Şimdilik özgün PDF’yi koruyun. Düzeni yeniden kurmak uygunsa <b>Şablona aktar</b> ile düzenlenebilir bir taslak oluşturun. Bu yöntem seçilen şablonun portre alanını kullanır.</div>
+<details><summary>Yöntem ve kaynaklar</summary>
+<p>Deneyler paketli editör dışında, örnek PDF kopyalarında çalıştırıldı. Yeni dosyalar kaydedilip tekrar açıldı. 144 dpi görüntülerde konuma göre hizalanmış kesitler ve bu alanların dışı ayrı karşılaştırıldı. Dört denemede eski ve yeni nesne alanlarının dışı iki piksellik kenar payıyla eşleşti.</p>
+<p>Örnekler oluşturulduktan sonra depoda <code>node tests/pdf-object-study.mjs</code> ve <code>python tests/verify-study.py</code> komutlarıyla tekrarlanabilir. İkincisi pypdfium2 ve Pillow kullanır.</p>
+<p>Projedeki ilgili kod <code>src/pdf.ts</code>, <code>src/pdfMotion.ts</code>, <code>src/pdfObjects.ts</code> ve <code>src/PdfEditor.tsx</code> dosyalarındadır.</p>
+<p>PDFium’un <a href="https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_edit.h">nesne ve grup işlemleri</a> ile <a href="https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_transformpage.h">kırpma dönüşümleri</a> ayrı çağrılar sunar. <a href="https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_annot.h">Açıklama API’si</a> tıklama dikdörtgenini ve bağlantı köşelerini ayrıca yönetir.</p>
+</details>
+</section>
+<footer>Bu inceleme bir ürün kararı ve uygulama önerisidir. Deneydeki fotoğraf ve grup taşıma işlemleri son kullanıcıya açılmadı.</footer>
+</main>
+<script>
+const scene=document.querySelector('#scene'),show=document.querySelector('#show')
+const before=document.querySelector('#before'), after=document.querySelector('#after')
+function compare(moved){
+  scene.src=moved?'media/grup-son.png':'media/grup-ilk.png'
+  scene.alt=moved?'Soldaki grup 110 punto sağa taşınmış halde':'Gruplar ilk konumlarında'
+  before.setAttribute('aria-pressed',String(!moved))
+  after.setAttribute('aria-pressed',String(moved))
+  document.querySelector('#detail').textContent=moved?'Başlığın sol kenarı 160 pt konumunda. Bağlantı 50 pt konumunda kaldı.':'Başlığın ve bağlantının sol kenarı 50 pt konumunda. İkisi örtüşüyor.'
+}
+before.onclick=()=>compare(false)
+after.onclick=()=>compare(true)
+show.onchange=()=>document.querySelector('.hit').hidden=!show.checked
+compare(true)
+</script>
+</body></html>

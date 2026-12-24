@@ -4,6 +4,7 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { Check } from '@phosphor-icons/react/dist/csr/Check'
 import { StackSimple } from '@phosphor-icons/react/dist/csr/StackSimple'
 import { Editor } from './Panels'
+import { Compare } from './ApplicationDialog'
 import { Paper, Thumb, WIDTH, HEIGHT } from './Paper'
 import { hasContent, templates, type CV, type Template } from './model'
 import { parseCV, pageBreaks, variations, type SourcePage } from './importCV'
@@ -155,6 +156,7 @@ export function ImportDialog({ bytes, view, page, name, dirty, close, create }: 
     if (id)
       requestAnimationFrame(() => document.getElementById('form-' + id)?.scrollIntoView({ block: 'start' }))
   }
+  const [compare, setCompare] = useState(false)
   function toggle(id: Template) {
     setActive(id)
     select(selected.includes(id) ? selected.filter((t) => t !== id) : [...selected, id])
@@ -287,7 +289,7 @@ export function ImportDialog({ bytes, view, page, name, dirty, close, create }: 
               ) : (
                 <Editor
                   key={cv.id}
-                  cv={cv}
+                  cv={{ ...cv, template: active }}
                   open={open}
                   pick={pick}
                   notify={setError}
@@ -304,11 +306,17 @@ export function ImportDialog({ bytes, view, page, name, dirty, close, create }: 
                 <b>
                   {template.name} · {count} sayfa{!selected.includes(active) ? ' · Seçili değil' : ''}
                 </b>
-                <button className="link" onClick={() => setZoom(!zoom)}>
-                  {zoom ? 'Sayfaya sığdır' : 'Yakınlaştır'}
+                <button className="link" onClick={() => setCompare(!compare)}>
+                  {compare ? 'Tek önizleme' : 'Karşılaştır'}
                 </button>
+                {!compare && (
+                  <button className="link" onClick={() => setZoom(!zoom)}>
+                    {zoom ? 'Sayfaya sığdır' : 'Yakınlaştır'}
+                  </button>
+                )}
               </div>
-              <div className="transfer-paper" ref={area}>
+              {compare && <Compare cv={{ ...cv, template: active }} keep={false} />}
+              <div className="transfer-paper" ref={area} hidden={compare}>
                 <div className="sheets">
                   <Paper
                     cv={{ ...cv, template: active }}

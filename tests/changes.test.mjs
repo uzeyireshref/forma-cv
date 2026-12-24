@@ -11,7 +11,103 @@ const vite = await createServer({
 const { sample } = await vite.ssrLoadModule('/src/model.ts')
 const { parseReply, cvContext, pdfContext, proposeCV, proposePDF } =
   await vite.ssrLoadModule('/src/changes.ts')
+const { reviewCV, reviewPDF, masker, outgoing } = await vite.ssrLoadModule('/src/aiReview.ts')
+const { defaults } = await vite.ssrLoadModule('/src/memory.ts')
+const { followLines } = await vite.ssrLoadModule('/src/pdfIdentity.ts')
 await vite.close()
+test('private and masked messages never enter a later unmasked context', () => {
+  const log = Array.from({ length: 20 }, (_, i) => ({ scope: 'all', role: 'user', text: String(i) }))
+  log.push(
+    { scope: 'all', role: 'user', text: 'private', local: true },
+    { scope: 'all', role: 'user', text: 'hidden', noContext: true },
+    { scope: 'jobs', role: 'user', text: 'another scope' },
+  )
+  const request = outgoing({}, 'test', log, 'all', defaults, masker(undefined, ''))
+  assert.deepEqual(
+    request.history.map((m) => m.text),
+    ['14', '15', '16', '17', '18', '19'],
+  )
+  assert.deepEqual(
+    outgoing({}, 'test', log, 'all', { ...defaults, shareHistory: false }, masker(undefined, '')).history,
+    [],
+  )
+})
+test('apply only checked CV fields, enforce locks even on removal and retain stable ids', () => {
+  const cv = sample(),
+    s = cv.sections.find((v) => v.id === 'jobs'),
+    e = s.entries[0]
+  e.text = 'Büyüme %24'
+  const p = { ...defaults, date: true, role: true, numbers: true, org: true }
+  const { cv: next } = proposeCV(cv, 'all', [
+    { op: 'profile', fields: { first: 'A', last: 'B', role: 'X' } },
+    {
+      op: 'entry',
+      id: s.id,
+      entryId: e.id,
+      fields: { date: '2022', org: 'ABC', title: 'Lead', text: 'Büyüme %42' },
+    },
+    { op: 'removeEntry', id: s.id, entryId: s.entries[1].id },
+    { op: 'addSection', kind: 'summary', title: 'Hedef', text: 'Çalışmak' },
+  ])
+  const result = reviewCV(cv, next, p, masker(cv, ''), [0])
+  assert.equal(result.cv.profile.last, 'B')
+  assert.equal(result.cv.profile.first, cv.profile.first)
+  assert.equal(result.cv.profile.role, cv.profile.role)
+  assert.deepEqual(
+    result.cv.sections.find((v) => v.id === s.id),
+    s,
+  )
+  assert.equal(result.cv.sections.at(-1).id, next.sections.at(-1).id)
+  assert.equal(result.choices.filter((c) => c.locked).length, 6)
+  assert.deepEqual(reviewCV(cv, next, defaults, masker(cv, '')).cv, next)
+})
+test('redaction also protects instructions, personal fields and context history', () => {
+  const cv = sample(),
+    mask = masker(cv, 'Hassas'),
+    p = { ...defaults, mask: true }
+  const data = outgoing(
+    cvContext(cv, 'all'),
+    'Deniz Hassas özel@alan.test +90 555 234 1234 https://demo.test',
+    [{ scope: 'all', role: 'user', text: 'önceki bilgi' }],
+    'all',
+    p,
+    mask,
+  )
+  assert.doesNotMatch(JSON.stringify(data), /Deniz|Aydın|Hassas|özel@|234 1234|demo.test|önceki bilgi/i)
+  assert.deepEqual(data.history, [])
+  const next = proposeCV(cv, 'all', [
+    { op: 'profile', fields: { first: '[GİZLİ]' } },
+    { op: 'section', id: 'about', text: '[GİZLİ]' },
+  ]).cv
+  assert.deepEqual(reviewCV(cv, next, p, mask).cv, cv)
+})
+test('PDF anchors follow one edit across reorder, refuse duplicate or split matches, and respect locks', () => {
+  const row = (id, text, y) => ({ ids: [id], text, x: 20, y, color: '#000000', size: 12, bold: false })
+  const a = row(0, '2021', 10),
+    b = row(1, 'XYZ', 20),
+    c = row(0, '2025', 40)
+  assert.deepEqual(followLines([a, b], ['a', 'b'], [b, row(7, '2025', 40)], [c]), ['b', 'a'])
+  const unknown = followLines([a, b], ['a', 'b'], [row(1, 'XYZ', 42), row(2, 'XYZ', 42)], [row(0, 'XYZ', 42)])
+  assert.equal(
+    unknown.some((v) => v === 'a' || v === 'b'),
+    false,
+  )
+  assert.equal(new Set(unknown).size, 2)
+  assert.ok(!followLines([a], ['a'], [a, b], [row(0, '2021\nXYZ', 10)]).includes('a'))
+  const review = reviewPDF(
+    { lines: [a, b] },
+    [c, row(1, 'OK', 20)],
+    { ...defaults, date: true },
+    masker(undefined, ''),
+    [],
+  )
+  assert.equal(review.choices[0].locked, 'Tarih')
+  assert.equal(review.lines.length, 1)
+  assert.equal(
+    reviewPDF({ lines: [a, b] }, [c, b], defaults, masker(undefined, ''), [b], [0]).lines.length,
+    0,
+  )
+})
 
 test('a single transaction can reorder sections, edit jobs and add a section', () => {
   const base = sample(),

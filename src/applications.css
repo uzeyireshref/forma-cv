@@ -1,0 +1,415 @@
+.applications[open] {
+  width: min(1480px, 96vw);
+  max-width: 96vw;
+  height: min(1020px, 94dvh);
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.applications > header,
+.applications > footer {
+  flex: none;
+  padding: 15px 24px;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+}
+.applications > header h2 {
+  font-size: 19px;
+  letter-spacing: -0.55px;
+}
+.applications > header h2 svg,
+.archive-panel span,
+.app-evidence span,
+.app-freeze > svg {
+  color: var(--accent);
+}
+.applications nav,
+.app-subtabs {
+  display: flex;
+  background: #eef2f3;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 3px;
+}
+.applications nav button,
+.app-subtabs button {
+  height: 32px;
+  padding: 0 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.applications button[aria-pressed='true'] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 4px #16333718;
+}
+.applications > .app-body {
+  display: grid;
+  grid-template-columns: clamp(292px, 28vw, 388px) minmax(0, 1fr);
+  padding: 0;
+  min-height: 0;
+  flex: 1;
+}
+.app-body aside {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  border-right: 1px solid var(--line);
+  padding: 20px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.app-body aside > * {
+  flex: none;
+}
+.app-body textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.app-subtabs button {
+  flex: 1;
+}
+.app-right,
+.app-example {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: #edf1f3;
+}
+.app-right > small {
+  text-align: center;
+  margin: 0 15px 14px;
+}
+.app-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 0;
+  flex: 1;
+}
+.app-example {
+  padding: 12px 10px 0;
+}
+.app-example + .app-example {
+  border-left: 1px solid #d9e1e5;
+}
+.app-example > .row {
+  padding: 0 9px;
+}
+.app-example .row select {
+  background-color: #fff;
+  font-weight: 620;
+  font-size: 13px;
+  height: 33px;
+  width: min(130px, 61%);
+  min-width: 65px;
+  padding-block: 4px;
+}
+.app-example .row small {
+  margin: 0;
+  white-space: nowrap;
+}
+.app-paper {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.app-paper .sheets {
+  padding: 11px 0;
+  gap: 12px;
+}
+.app-options {
+  padding: 15px 20px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.app-options > .row {
+  flex-wrap: wrap;
+}
+.app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.app-chips button {
+  border: 1px solid #d9e2e4;
+  font-size: 12px;
+  padding: 6px 10px;
+  gap: 4px;
+}
+.app-chips button:hover {
+  border-color: #51a69c;
+}
+.app-chips button[aria-pressed='true'] {
+  background: #e4f5f1;
+  color: #026d60;
+  border-color: #8ecac0;
+  box-shadow: none;
+}
+.app-chips svg,
+.app-evidence svg {
+  width: 14px;
+  height: 14px;
+}
+.applications label:has(input[type='checkbox']) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.applications input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex: none;
+  margin: 0;
+}
+.applications > footer {
+  border: 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.applications > footer span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: auto;
+}
+.applications > footer [role='alert'] {
+  color: #a53627;
+  white-space: normal;
+}
+.app-list,
+.app-evidence {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.app-list > label {
+  font-weight: 700;
+}
+.app-list .row {
+  gap: 2px;
+  padding-left: 13px;
+  margin-top: 10px;
+}
+.app-list .row label {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.app-list .icon {
+  width: 26px;
+  height: 28px;
+}
+.app-list .icon svg {
+  width: 16px;
+}
+.app-evidence > div {
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.app-evidence > div + div {
+  border-top: 1px solid #e7ecef;
+}
+.app-evidence .link {
+  margin: 10px 0;
+}
+.app-evidence > div small {
+  color: #88520f;
+}
+.app-evidence span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+.app-sync,
+.app-freeze {
+  flex: 1;
+  overflow: auto;
+  padding: 32px clamp(24px, 5vw, 80px);
+  overflow-wrap: anywhere;
+}
+.app-sync article {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 15px;
+  overflow: hidden;
+}
+.app-sync article h3 {
+  background: #f2f6f6;
+  font-size: 15px;
+  padding: 15px 18px;
+}
+.app-sync article label:has(input) {
+  display: grid;
+  grid-template-columns: 20px repeat(3, minmax(0, 1fr));
+  padding: 10px 17px;
+  gap: 15px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.app-sync img {
+  max-height: 75px;
+  max-width: 100%;
+}
+.app-sync .app-conflict {
+  background: #fffaf0;
+  cursor: default;
+}
+.app-sync .app-conflict b + small {
+  color: #955619;
+}
+.app-sync label:has(:checked) {
+  background: #edfaf7;
+}
+.app-freeze {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 19px;
+  max-width: 700px;
+  margin: auto;
+  text-align: center;
+  line-height: 1.6;
+}
+.app-freeze > svg {
+  width: 38px;
+  height: 38px;
+}
+.app-freeze p {
+  font-size: 15px;
+  color: #42596b;
+}
+.app-freeze label {
+  background: #edf8f5;
+  border-radius: 10px;
+  padding: 12px 20px;
+}
+.applications-open {
+  padding: 8px;
+  font-size: 14px;
+}
+.archive-panel {
+  padding: 28px;
+  overflow-wrap: anywhere;
+}
+.archive-panel h2,
+.archive-panel h3,
+.archive-panel details {
+  margin: 20px 0 9px;
+}
+.archive-panel details {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.archive-panel summary {
+  font-weight: 620;
+  cursor: pointer;
+}
+.archive-panel .outline {
+  width: 100%;
+}
+.ai-compose button.job-prompt {
+  position: static;
+  width: auto;
+  height: 26px;
+  margin: 0 0 5px;
+  border-radius: 6px;
+}
+@media screen {
+  .workspace.archived {
+    grid-template-columns: clamp(300px, 28vw, 398px) minmax(0, 1fr);
+    height: calc(100dvh - var(--top));
+  }
+  .workspace.archived .sort-toggle {
+    visibility: hidden;
+  }
+}
+@media screen and (max-width: 1350px) {
+  .toolbar:has(.applications-open) .title input {
+    max-width: 14vw;
+  }
+  .toolbar:has(.applications-open) {
+    gap: 8px;
+    padding: 0 16px;
+  }
+}
+@media screen and (max-width: 1100px) {
+  .applications-open {
+    font-size: 13px;
+    padding: 0 5px;
+    gap: 4px;
+  }
+  .toolbar:has(.applications-open) .title input {
+    max-width: 11vw;
+    font-size: 13px;
+  }
+  .toolbar:has(.applications-open) .brand {
+    font-size: 19px;
+    gap: 2px;
+    margin-right: 0;
+  }
+  .toolbar:has(.applications-open) .primary,
+  .toolbar:has(.applications-open) .outline {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .toolbar:has(.applications-open) .folder {
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .app-body aside {
+    padding: 14px;
+    gap: 10px;
+  }
+  .app-options {
+    padding: 10px;
+  }
+  .app-chips {
+    margin-top: 8px;
+    gap: 5px;
+  }
+  .app-chips button {
+    padding: 5px 7px;
+  }
+  .applications > header,
+  .applications > footer {
+    padding: 10px 14px;
+  }
+  .app-example {
+    padding: 9px 0 0;
+  }
+  .app-example .row {
+    gap: 6px;
+  }
+}
+@media screen and (max-width: 960px) {
+  .toolbar:has(.applications-open) .new,
+  .toolbar:has(.applications-open) > i {
+    display: none;
+  }
+  .toolbar:has(.applications-open) {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .app-options label {
+    font-size: 12px;
+  }
+  .app-freeze {
+    padding: 18px;
+  }
+}

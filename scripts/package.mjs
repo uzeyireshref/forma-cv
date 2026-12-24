@@ -3,7 +3,10 @@ import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const electron = dirname(require('electron'))
-const out = 'release/Forma CV 0.4',
+const preview = process.argv.includes('--preview')
+const dist = preview ? 'tmp/preview-dist' : 'dist'
+import { previewVersion, previewDir } from './preview.mjs'
+const out = preview ? 'release/' + previewDir : 'release/Forma CV 0.4',
   app = join(out, 'resources/app')
 await mkdir(app, { recursive: true })
 await cp(electron, out, {
@@ -11,15 +14,26 @@ await cp(electron, out, {
   filter: (path) => !path.endsWith('default_app.asar') && !path.endsWith('electron.exe'),
 })
 await copyFile(join(electron, 'electron.exe'), join(out, 'Forma CV.exe'))
-await Promise.all(['desktop', 'dist'].map((path) => cp(path, join(app, path), { recursive: true })))
+await Promise.all([
+  cp('desktop', join(app, 'desktop'), { recursive: true }),
+  cp(dist, join(app, 'dist'), { recursive: true }),
+])
 const assets = join(app, 'dist/assets')
-const current = new Set(await readdir('dist/assets'))
+const current = new Set(await readdir(join(dist, 'assets')))
 for (const name of await readdir(assets)) {
-  if (!current.has(name) && /^(index|PdfEditor|pdf)-[\w-]+\.(js|css)$/.test(name))
+  if (
+    !current.has(name) &&
+    /^(index|Assistant|PdfEditor|pdf|pdfIdentity|pdfMoveWorker|PrintReview|preflightWorker)-[\w-]+\.(js|css)$/.test(
+      name,
+    )
+  )
     await unlink(join(assets, name))
 }
 const { name, productName, version, main } = JSON.parse(await readFile('package.json', 'utf8'))
-await writeFile(join(app, 'package.json'), JSON.stringify({ name, productName, version, main }, null, 2))
+const manifest = preview
+  ? { name, productName: 'Forma CV Onizleme', version: previewVersion, main, preview: true }
+  : { name, productName, version, main }
+await writeFile(join(app, 'package.json'), JSON.stringify(manifest, null, 2))
 const notices = join(out, 'licenses')
 await mkdir(notices, { recursive: true })
 await cp('node_modules/jose', join(app, 'node_modules/jose'), { recursive: true })

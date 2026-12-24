@@ -1,3 +1,4 @@
+import { enterEditor } from './enter-editor.mjs'
 import { _electron as electron } from 'playwright-core'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { readFile, writeFile, mkdir, mkdtemp } from 'node:fs/promises'
@@ -15,6 +16,7 @@ const app = await electron.launch({
   timeout: 25000,
 })
 const page = await app.firstWindow()
+await enterEditor(page, true)
 const errors = []
 page.setDefaultTimeout(8500)
 page.on('pageerror', (err) => {
@@ -126,6 +128,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.avatar img')?.src.startsWith('data:'))
   await page.waitForFunction(() => document.querySelector('.status').textContent === 'Kaydedildi')
   await page.reload()
+  await enterEditor(page)
   await page.waitForSelector('.sheet h1')
   assert.equal(await page.locator('.sheet h1').first().textContent(), 'Çağrı Əliyev')
   await fixture()

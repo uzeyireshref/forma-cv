@@ -1,3 +1,4 @@
+import { enterEditor } from './enter-editor.mjs'
 import { _electron as electron } from 'playwright-core'
 import { PDFDocument } from 'pdf-lib'
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
@@ -15,6 +16,7 @@ const app = await electron.launch({
   timeout: 25000,
 })
 const page = await app.firstWindow()
+await enterEditor(page, true)
 page.setDefaultTimeout(8000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
@@ -324,6 +326,7 @@ try {
   await page.getByText('PDF kopyası kaydedildi.').waitFor()
   await button('Editöre dön').click()
   await page.reload()
+  await enterEditor(page)
   await page.locator('.toolbar input[type=file]').setInputFiles('tmp/pdfs/assistant.pdf')
   await hit('Tek satır').waitFor()
   await start()

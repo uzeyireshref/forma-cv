@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
-import { createPortal } from 'react-dom'
 import { Sparkle } from '@phosphor-icons/react/dist/csr/Sparkle'
 import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowUpRight } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
@@ -11,23 +10,33 @@ import { findProjects, githubSource, projectTitle, layoutProjects, projectCV, ty
 import { Paper, WIDTH, HEIGHT } from './Paper'
 import { uid, type CV } from './model'
 import {
-  contextHistory,
+  checkpoint,
+  defaults,
+  preferences,
+  setPreferences,
+  versions,
+  readVersion,
+  dropVersion,
+  type Version,
+  type Preferences,
   cvDiff,
-  pdfDiff,
   thread,
   type RecordItem,
   type ChangeRef,
   type Difference,
 } from './memory'
+import { AssistantControls } from './AssistantControls'
+import { masker, outgoing, reviewCV, reviewPDF, type Choice } from './aiReview'
+import { sameLine } from './pdfIdentity'
 import type { Line, Preview } from './pdf'
 import { cvContext, pdfContext, proposeCV, proposePDF, parseReply } from './changes'
-import './assistant.css'
+import { applicationPrompt } from './applications'
 
 type Account = { key: string; label: string; connected: boolean; enabled: boolean; welcome: boolean }
 type Status = { active: string | null; accounts: Account[] }
 type Model = { slug: string; name: string }
-type Source =
-  | { mode: 'cv'; cv: CV; apply: (value: CV, ref: ChangeRef) => void }
+export type Source =
+  | { mode: 'cv'; cv: CV; restore: (value: CV) => void; apply: (value: CV, ref: ChangeRef) => void }
   | {
       mode: 'pdf'
       view: Preview
@@ -36,28 +45,20 @@ type Source =
       bytes: Uint8Array
       document: string
       visited: (account: string) => void
-      apply: (value: Uint8Array, ref: ChangeRef) => Promise<void>
+      lineKeys: string[]
+      restore: (bytes: Uint8Array) => Promise<boolean>
+      apply: (value: Uint8Array, ref: ChangeRef, changed: Line[]) => Promise<void>
     }
-type Proposal = ({ cv: CV } | { view: Preview; bytes: Uint8Array; diff: Difference[] }) & { notes: string[] }
+type Proposal = (
+  | { cv: CV; raw?: CV }
+  | { view: Preview; bytes: Uint8Array; diff: Difference[]; lines?: Line[]; raw?: Line[] }
+) & { notes: string[]; choices?: Choice[]; excluded?: number[] }
 class WorkspaceDenied extends Error {}
 async function chat<T>(action: string, args?: unknown) {
   const result = await window.forma!.chat(action, args)
   if (result.workspaceDenied) throw new WorkspaceDenied(result.error)
   if (result.error) throw Error(result.error)
   return result.value as T
-}
-export function Assistant(props: Source) {
-  const [open, setOpen] = useState(false)
-  if (!window.forma?.chat) return null
-  return (
-    <>
-      <button title="ChatGPT ile düzenle" className="ai-trigger" onClick={() => setOpen(true)}>
-        <Sparkle weight="fill" />
-        ChatGPT
-      </button>
-      {open && createPortal(<AssistantDialog doc={props} dismiss={() => setOpen(false)} />, document.body)}
-    </>
-  )
 }
 function ImagePreview({ view }: { view: Preview }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -66,7 +67,7 @@ function ImagePreview({ view }: { view: Preview }) {
   }, [view])
   return <canvas ref={ref} width={view.image.width} height={view.image.height} aria-label="PDF önizlemesi" />
 }
-function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void }) {
+export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void }) {
   const modal = useRef<HTMLDialogElement>(null),
     area = useRef<HTMLDivElement>(null),
     conversation = useRef<HTMLDivElement>(null),
@@ -82,7 +83,21 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
     [error, setError] = useState('')
   const [loginHelp, setLoginHelp] = useState(false)
   const stoppedForHelp = useRef(false)
-  const [scope, setScope] = useState(doc.mode === 'cv' ? 'all' : doc.edit ? '0' : 'page')
+  const [draftId] = useState(() => uid())
+  const initialScope =
+    doc.mode === 'cv'
+      ? 'all'
+      : doc.edit
+        ? doc.lineKeys[doc.view.lines.findIndex((l) => sameLine(l, doc.edit!))] || draftId
+        : 'page'
+  const [scope, setScope] = useState(initialScope)
+  const [prefs, setPrefs] = useState(defaults)
+  const [panel, setPanel] = useState<'data' | 'versions'>()
+  const [notice, setNotice] = useState('')
+  const [terms, setTerms] = useState('')
+  const [entries, setEntries] = useState<Version[]>([])
+  const [protectedIds, protect] = useState<string[]>([])
+  const [limit, setLimit] = useState(30)
   const [prompt, setPrompt] = useState(''),
     [history, setHistory] = useState<RecordItem[]>([])
   const [journal, setJournal] = useState(false),
@@ -116,11 +131,39 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
   const account = status?.accounts.find((a) => a.key === status.active)
   const enabled = !!account?.connected && account.enabled && !account.welcome
   const memory = { document: documentKey, account: account?.key || '' }
-  const line = doc.mode === 'pdf' ? doc.edit || doc.view.lines[Number(scope)] : undefined
-  const scopeKey =
+  const index = doc.mode === 'pdf' ? doc.lineKeys.indexOf(scope) : -1
+  const pdfScope = doc.mode === 'pdf' && doc.edit ? '0' : scope === 'page' ? 'page' : String(index)
+  const line = doc.mode === 'pdf' ? doc.edit || doc.view.lines[index] : undefined
+  const scopeKey = doc.mode === 'cv' ? scope : doc.page + '/' + scope
+  const current = doc.mode === 'cv' && pending && 'cv' in pending ? pending.cv : undefined
+  const valid =
     doc.mode === 'cv'
-      ? scope
-      : doc.page + '/' + (line ? Math.round(line.x) + '-' + Math.round(line.y) + '-' + line.text : 'page')
+      ? ['all', 'profile', 'design'].includes(scope) ||
+        (current || doc.cv).sections.some(
+          (s) => s.id === scope || s.entries.some((e) => 'entry/' + e.id === scope),
+        )
+      : !!line || scope === 'page'
+  const mask = masker(doc.mode === 'cv' ? doc.cv : undefined, terms)
+  const request =
+    enabled && valid && (!projectPrompt || pending)
+      ? outgoing(
+          doc.mode === 'cv'
+            ? cvContext(current || doc.cv, scope)
+            : pdfContext(doc.view, doc.page, pdfScope, doc.edit),
+          prompt,
+          history,
+          scopeKey,
+          prefs,
+          mask,
+        )
+      : undefined
+  const visible = journal ? history.filter((m) => m.diff || m.scope === 'save') : history
+  const rows =
+    doc.mode === 'pdf'
+      ? line
+        ? [{ key: scope, text: line.text }]
+        : doc.view.lines.map((l, i) => ({ key: doc.lineKeys[i], text: l.text }))
+      : undefined
   const label =
     doc.mode === 'pdf'
       ? 'Sayfa ' + (doc.page + 1) + (line ? ' · Seçili metin' : '')
@@ -133,11 +176,22 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
             : doc.cv.sections.find((s) => s.id === scope || s.entries.some((e) => 'entry/' + e.id === scope))
                 ?.title || 'CV'
   function record(role: RecordItem['role'], text: string, local = false, diff?: Difference[]): RecordItem {
-    return { role, text, local, diff, time: Date.now(), id: uid(), scope: scopeKey, label }
+    return {
+      role,
+      text,
+      local,
+      noContext: prefs.mask,
+      diff,
+      time: Date.now(),
+      id: uid(),
+      scope: scopeKey,
+      label,
+    }
   }
   async function remember(...items: RecordItem[]) {
     if (!memory.account) return
     setHistory((h) => [...h, ...items])
+    if (!prefs.logging) return
     try {
       await thread(memory, (old) => [...old, ...items])
     } catch {
@@ -145,7 +199,11 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
     }
   }
   async function clear() {
-    if (!confirm('Bu belgenin bu hesaptaki sohbeti ve değişiklik geçmişi silinsin mi? Belgeniz etkilenmez.'))
+    if (
+      !confirm(
+        'Bu belgenin bu hesaptaki sohbeti ve değişiklik geçmişi silinsin mi? Belge ve kayıtlı sürümler korunur.',
+      )
+    )
       return
     try {
       await thread(memory, () => [])
@@ -175,6 +233,9 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
           ? ['Kurumsal ve fotoğrafsız bir şablon seç.', 'Yazı boyutunu daha kompakt yap.']
           : ['Bu alanı İngilizceye çevir.', 'Yazımı ve noktalama işaretlerini düzelt.']
   function reset() {
+    setPanel(undefined)
+    setNotice('')
+    setLimit(30)
     setGithub(undefined)
     setDraft(undefined)
     setJournal(false)
@@ -203,6 +264,15 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
           setError(e instanceof Error ? e.message : 'İşlem tamamlanamadı.')
         await chat<Status>('status')
           .then((s) => {
+            if (s.active !== status?.active) {
+              reset()
+              setHistory([])
+              setModel('')
+              setEntries([])
+              setTerms('')
+              protect([])
+              setScope(initialScope)
+            }
             setStatus(s)
             if (!s.accounts.some((a) => a.connected && a.key === s.active))
               setSelected(s.active || s.accounts.at(-1)?.key || '')
@@ -222,6 +292,11 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
       setLoginHelp(false)
       reset()
       setHistory([])
+      setPrefs(defaults)
+      setEntries([])
+      setTerms('')
+      protect([])
+      setScope(initialScope)
       setMemoryError('')
       setStatus(state)
       setSelected(state.active || state.accounts.at(-1)?.key || '')
@@ -231,23 +306,24 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
       if (current?.enabled && !current.welcome) {
         if (doc.mode === 'pdf') doc.visited(current.key)
         try {
-          const saved = await thread({ document: documentKey, account: current.key })
+          const id = { document: documentKey, account: current.key }
+          const config = await preferences(id)
+          const [saved, list] = await Promise.all([
+            config.logging ? thread(id) : Promise.resolve([]),
+            versions(id),
+          ])
           if (!live.current) return
+          setPrefs(config)
           setHistory(saved)
-          if (doc.mode === 'cv') {
-            const last = saved.findLast((m) => m.role === 'user' && !m.local)?.scope
-            setScope(
-              last &&
-                (['profile', 'design', 'all'].includes(last) ||
-                  doc.cv.sections.some(
-                    (s) => s.id === last || s.entries.some((e) => 'entry/' + e.id === last),
-                  ))
-                ? last
-                : 'all',
-            )
-          }
+          setEntries(list)
+          const last = saved.findLast(
+            (m) => m.role === 'user' && !m.local && (doc.mode === 'cv' || m.scope.startsWith(doc.page + '/')),
+          )?.scope
+          if (last && doc.mode === 'cv') setScope(last)
+          else if (last && doc.mode === 'pdf' && !doc.edit) setScope(last.slice(last.indexOf('/') + 1))
         } catch {
-          setMemoryError('Geçmiş okunamadı.')
+          setPrefs({ ...defaults, logging: false, mask: true, shareHistory: false })
+          setMemoryError('Geçmiş okunamadı. Ayarları ve gönderilecekleri kontrol edin.')
         }
         setBusy('models')
         const list = await chat<Model[]>('models', { key: current.key })
@@ -272,14 +348,78 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
     }
   }, [])
   useEffect(() => {
-    if (conversation.current) conversation.current.scrollTop = conversation.current.scrollHeight
-  }, [history, pending, error, busy, journal])
+    if (conversation.current && !['prefs', 'preview'].includes(busy))
+      conversation.current.scrollTop = conversation.current.scrollHeight
+  }, [history, !!pending, error, journal])
+  async function changePrefs(next: Preferences) {
+    if (busy || pending) return
+    await run('prefs', async () => {
+      setPrefs(next)
+      if (next.logging !== prefs.logging) {
+        setHistory(next.logging ? await thread(memory) : [])
+        setLimit(30)
+      }
+      await setPreferences(memory, next).catch(() => {
+        setMemoryError('Tercihler bu oturumda geçerli. Cihaza kaydedilemedi.')
+      })
+    })
+  }
+  function restore(v: Version) {
+    void run('restore', async () => {
+      const original = await readVersion(memory, v)
+      if (original?.mode === 'pdf' && doc.mode === 'pdf') {
+        const saved = await doc.restore(new Uint8Array(await original.data.arrayBuffer()))
+        setNotice(saved ? 'PDF kopyası kaydedildi.' : '')
+      } else if (original?.mode === 'cv' && doc.mode === 'cv') {
+        doc.restore(original.cv)
+        dismiss()
+      } else throw Error('Bu sürüm bulunamadı.')
+    })
+  }
+  function removeVersion(v: Version) {
+    if (!confirm('Bu sürüm silinsin mi? Belge ve sohbet korunur.')) return
+    void run('version', async () => {
+      await dropVersion(memory, v)
+      setEntries((old) => old.filter((item) => item.id !== v.id))
+      setNotice('')
+    })
+  }
+  async function preparePDF(raw: Line[], excluded: number[] = []) {
+    if (doc.mode !== 'pdf') return
+    const protectedRows = doc.view.lines.filter((_, i) => protectedIds.includes(doc.lineKeys[i]))
+    const result = reviewPDF(doc.view, raw, prefs, mask, protectedRows, excluded)
+    const { modify, preview } = await import('./pdf')
+    const bytes = result.lines.length ? await modify(doc.bytes, doc.page, result.lines) : doc.bytes
+    const view = bytes === doc.bytes ? doc.view : await preview(bytes, doc.page)
+    setPending({ ...result, view, bytes, notes: [] })
+  }
+  function toggleChoice(index: number) {
+    if (!pending || busy || !pending.choices || pending.choices[index]?.locked) return
+    const previous = pending.excluded || []
+    const excluded = previous.includes(index) ? previous.filter((i) => i !== index) : [...previous, index]
+    setBefore(false)
+    if ('cv' in pending && doc.mode === 'cv' && pending.raw) {
+      setPending({ ...reviewCV(doc.cv, pending.raw, prefs, mask, excluded), notes: [] })
+    } else if ('view' in pending && pending.raw) {
+      const raw = pending.raw
+      void run('preview', () => preparePDF(raw, excluded))
+    }
+  }
   async function stageProjects(items: Project[]) {
     const notes = items.map((p) => p.id + (p.private ? ' · Özel' : ''))
     if (doc.mode === 'pdf') {
       if (!projectBox) throw Error('Projeler bölümü güvenle belirlenemedi.')
       const { modify, preview } = await import('./pdf')
       const rows = await layoutProjects(projectBox, items)
+      const cleaned = reviewPDF(
+        doc.view,
+        [...projectBox.lines.map((l) => ({ ...l, text: '' })), ...rows],
+        prefs,
+        mask,
+        doc.view.lines.filter((_, i) => protectedIds.includes(doc.lineKeys[i])),
+      )
+      if (cleaned.choices.some((c) => c.locked))
+        throw Error('Proje alanında korunan bilgiler var. Kilitleri kontrol edin.')
       const bytes = await modify(doc.bytes, doc.page, rows, projectBox)
       const view = await preview(bytes, doc.page)
       setPending({
@@ -294,7 +434,13 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
           },
         ],
       })
-    } else setPending({ cv: projectCV(doc.cv, scope, items, heading), notes })
+    } else {
+      const result = reviewCV(doc.cv, projectCV(doc.cv, scope, items, heading), prefs, mask)
+      if (result.choices.some((c) => c.locked))
+        throw Error('Proje alanında korunan bilgiler var. Kilitleri kontrol edin.')
+      setPending({ cv: result.cv, notes })
+    }
+    setPanel(undefined)
     setDraft(items)
     await remember(
       ...(prompt.trim() && !history.some((m) => m.local && m.text === prompt.trim())
@@ -326,36 +472,18 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
     void run('ask', async () => {
       setJournal(false)
       const message = prompt.trim()
-      const current = doc.mode === 'cv' && pending && 'cv' in pending ? pending.cv : undefined
-      const context =
-        doc.mode === 'cv'
-          ? cvContext(current || doc.cv, scope)
-          : pdfContext(doc.view, doc.page, scope, doc.edit)
-      const raw = await chat<string>('ask', {
-        mode: doc.mode,
-        key: account.key,
-        model,
-        context,
-        prompt: message,
-        history: contextHistory(history, scopeKey),
-      })
+      if (!request) return
+      const raw = await chat<string>('ask', { mode: doc.mode, key: account.key, model, ...request })
       if (!live.current) return
+      setPanel(undefined)
       const reply = parseReply(raw)
       if (reply.changes.length) {
         if (doc.mode === 'cv') {
           const result = proposeCV(current || doc.cv, scope, reply.changes)
-          setPending({ ...result, notes: [...new Set([...(pending?.notes || []), ...result.notes])] })
+          setPending({ ...reviewCV(doc.cv, result.cv, prefs, mask), notes: [] })
         } else {
-          const lines = proposePDF(doc.view, scope, reply.changes, doc.edit)
-          const { modify, preview } = await import('./pdf')
-          const bytes = await modify(doc.bytes, doc.page, lines)
-          const view = await preview(bytes, doc.page)
-          const notes = lines.map((l) =>
-            !l.text.trim()
-              ? 'Satır silinecek'
-              : (!l.ids.length ? 'Ekle · ' : 'Düzenle · ') + l.text.slice(0, 100),
-          )
-          setPending({ view, bytes, notes, diff: pdfDiff(doc.view, lines) })
+          const lines = proposePDF(doc.view, pdfScope, reply.changes, doc.edit)
+          await preparePDF(lines)
         }
         setBefore(false)
       }
@@ -368,7 +496,7 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
     })
   }
   function accept() {
-    if (!pending || busy) return
+    if (!pending || busy || noneSelected) return
     void run('apply', async () => {
       const diff = 'cv' in pending ? (doc.mode === 'cv' ? cvDiff(doc.cv, pending.cv) : []) : pending.diff
       const event = record(
@@ -377,18 +505,33 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
         !!draft,
         diff,
       )
-      const ref = { ...memory, event }
-      if ('cv' in pending && doc.mode === 'cv') {
-        doc.apply(pending.cv, ref)
-        if (
-          !['all', 'profile', 'design'].includes(scope) &&
-          !pending.cv.sections.some((s) => s.id === scope || s.entries.some((e) => 'entry/' + e.id === scope))
-        )
-          setScope('all')
-      } else if ('bytes' in pending && doc.mode === 'pdf') {
-        await doc.apply(pending.bytes, ref)
-        setScope('page')
+      const version = prefs.snapshots ? { id: uid(), label, time: Date.now() } : undefined
+      if (version) {
+        try {
+          await checkpoint(
+            memory,
+            version,
+            doc.mode === 'cv'
+              ? { mode: 'cv', cv: doc.cv }
+              : { mode: 'pdf', data: new Blob([new Uint8Array(doc.bytes)], { type: 'application/pdf' }) },
+          )
+        } catch {
+          throw Error('Önceki sürüm kaydedilemedi. Belge değişmedi. Yer açın veya sürüm kaydını kapatın.')
+        }
+        event.version = version.id
       }
+      const ref = { ...memory, event }
+      try {
+        if ('cv' in pending && doc.mode === 'cv') {
+          doc.apply(pending.cv, ref)
+        } else if ('bytes' in pending && doc.mode === 'pdf') {
+          await doc.apply(pending.bytes, ref, pending.lines || [])
+        }
+      } catch (e) {
+        if (version) await dropVersion(memory, version).catch(() => setEntries((old) => [version, ...old]))
+        throw e
+      }
+      if (version) setEntries((old) => [version, ...old])
       await remember(event)
       reset()
     })
@@ -404,7 +547,8 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
   )
   const intro = !account?.connected || !account.enabled || account.welcome
   const active = pending && !before ? pending : undefined
-  const blocked = limited || !!busy || !!(pending && doc.mode === 'pdf')
+  const noneSelected = !!pending?.choices && !pending.choices.some((c) => c.checked)
+  const blocked = !valid || limited || !!busy || !!(pending && doc.mode === 'pdf')
   const errorPanel = error && (
     <p role="alert" className="ai-error">
       {error}
@@ -414,13 +558,15 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
   const wait = busy && (
     <div className="row between ai-wait" role="status">
       <span>
-        {busy === 'login'
-          ? 'Tarayıcıda giriş bekleniyor…'
-          : busy === 'ask'
-            ? 'Yanıt hazırlanıyor…'
-            : busy === 'models'
-              ? 'Modeller alınıyor…'
-              : 'Bağlanıyor…'}
+        {['preview', 'prefs', 'restore', 'version', 'apply'].includes(busy)
+          ? 'İşleniyor…'
+          : busy === 'login'
+            ? 'Tarayıcıda giriş bekleniyor…'
+            : busy === 'ask'
+              ? 'Yanıt hazırlanıyor…'
+              : busy === 'models'
+                ? 'Modeller alınıyor…'
+                : 'Bağlanıyor…'}
       </span>
       {stopping && (
         <button className="link" onClick={() => void chat('stop')}>
@@ -474,7 +620,7 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
           {github !== undefined ? (
             <ProjectPicker
               initial={github}
-              prompt={prompt}
+              prompt={prefs.mask ? mask(prompt) : prompt}
               heading={heading}
               model={model}
               account={account?.key}
@@ -631,9 +777,16 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                     disabled={!!busy || !!pending}
                     onChange={(e) => {
                       setScope(e.target.value)
-                      reset()
+                      setJournal(false)
+                      setError('')
+                      setLimit(30)
                     }}
                   >
+                    {!valid && (
+                      <option value={scope} disabled>
+                        Yeniden seçin
+                      </option>
+                    )}
                     {doc.mode === 'cv' ? (
                       <>
                         <option value="all">Tüm CV</option>
@@ -658,12 +811,12 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                         )}
                       </>
                     ) : doc.edit ? (
-                      <option value="0">Seçili metin</option>
+                      <option value={scope}>Seçili metin</option>
                     ) : (
                       <>
                         <option value="page">Sayfa {doc.page + 1}</option>
                         {doc.view.lines.map((l, i) => (
-                          <option key={i} value={i}>
+                          <option key={i} value={doc.lineKeys[i]}>
                             {i + 1} · {l.text.slice(0, 50)}
                           </option>
                         ))}
@@ -687,14 +840,47 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                   </select>
                 </label>
               </div>
+              {!valid && (
+                <p className="ai-error" role="alert">
+                  Önceki alan güvenle eşleşmedi. Göndermek için yeniden seçim yapın.
+                </p>
+              )}
               <div className="ai-memory">
-                <button aria-pressed={!journal} onClick={() => setJournal(false)}>
+                <button
+                  aria-pressed={!journal && panel !== 'versions'}
+                  onClick={() => {
+                    setLimit(30)
+                    setJournal(false)
+                    setPanel(undefined)
+                  }}
+                >
                   Sohbet
                 </button>
-                <button aria-pressed={journal} onClick={() => setJournal(true)}>
+                <button
+                  aria-pressed={journal && panel !== 'versions'}
+                  onClick={() => {
+                    setLimit(30)
+                    setJournal(true)
+                    setPanel(undefined)
+                  }}
+                >
                   Değişiklikler
                 </button>
-                <button className="end" disabled={!!busy || !!pending || !history.length} onClick={clear}>
+                <button
+                  aria-pressed={panel === 'versions'}
+                  disabled={!!busy || !!pending}
+                  onClick={() => {
+                    setNotice('')
+                    setPanel(panel === 'versions' ? undefined : 'versions')
+                  }}
+                >
+                  Sürümler
+                </button>
+                <button
+                  className="end"
+                  disabled={!!busy || !!pending || (!history.length && prefs.logging)}
+                  onClick={clear}
+                >
                   Geçmişi sil
                 </button>
               </div>
@@ -725,45 +911,87 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                     ))}
                   </div>
                 )}
-                {history
-                  .filter((m) => !journal || m.diff || m.scope === 'save')
-                  .map((m) => {
-                    const time = new Date(m.time).toLocaleString('tr-TR', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })
-                    const meta = m.label + ' · ' + time
-                    if (m.diff?.length)
-                      return (
-                        <details className="ai-log" key={m.id}>
-                          <summary>
-                            {m.text} · {m.diff.length} değişiklik<small>{meta}</small>
-                          </summary>
-                          {m.diff.map((d, i) => (
-                            <section key={i}>
-                              <b>{d.field}</b>
-                              <small>Önce</small>
-                              <p>{d.before || '—'}</p>
-                              <small>Sonra</small>
-                              <p>{d.after || '—'}</p>
-                            </section>
-                          ))}
-                        </details>
-                      )
-                    if (m.role === 'event')
-                      return (
-                        <small className="ai-stamp" key={m.id}>
-                          {m.text} · {meta}
-                        </small>
-                      )
+                {visible.length > limit && (
+                  <button
+                    className="link earlier"
+                    onClick={() => {
+                      const el = conversation.current
+                      const top = el ? el.scrollHeight - el.scrollTop : 0
+                      setLimit(limit + 30)
+                      requestAnimationFrame(() => {
+                        if (el) el.scrollTop = el.scrollHeight - top
+                      })
+                    }}
+                  >
+                    Daha eski kayıtlar · {visible.length - limit}
+                  </button>
+                )}
+                {visible.slice(-limit).map((m) => {
+                  const time = new Date(m.time).toLocaleString('tr-TR', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                  const meta = m.label + ' · ' + time
+                  if (m.diff?.length)
                     return (
-                      <p key={m.id} title={meta} className={'ai-' + m.role}>
-                        {m.text}
-                      </p>
+                      <details className="ai-log" key={m.id}>
+                        <summary>
+                          {m.text} · {m.diff.length} değişiklik<small>{meta}</small>
+                        </summary>
+                        {m.diff.map((d, i) => (
+                          <section key={i}>
+                            <b>{d.field}</b>
+                            <small>Önce</small>
+                            <p>{d.before || '—'}</p>
+                            <small>Sonra</small>
+                            <p>{d.after || '—'}</p>
+                          </section>
+                        ))}
+                      </details>
                     )
-                  })}
+                  if (m.role === 'event')
+                    return (
+                      <small className="ai-stamp" key={m.id}>
+                        {m.text} · {meta}
+                      </small>
+                    )
+                  return (
+                    <p key={m.id} title={meta} className={'ai-' + m.role}>
+                      {m.text}
+                    </p>
+                  )
+                })}
                 {pending && (
                   <div className="ai-notes">
+                    {pending.choices && (
+                      <>
+                        <b>
+                          {pending.choices.filter((c) => c.checked).length} / {pending.choices.length}{' '}
+                          değişiklik seçildi
+                        </b>
+                        {pending.choices.map((c, i) => (
+                          <div key={i} className="ai-change">
+                            <label className="ai-check">
+                              <input
+                                type="checkbox"
+                                disabled={!!c.locked || !!busy}
+                                checked={c.checked}
+                                onChange={() => toggleChoice(i)}
+                              />
+                              {c.field}
+                            </label>
+                            {c.locked && <small>Kilitli · {c.locked}</small>}
+                            <details>
+                              <summary>{c.after.slice(0, 64) || 'Silinecek'}</summary>
+                              <small>Önce</small>
+                              <p>{c.before || '—'}</p>
+                              <small>Sonra</small>
+                              <p>{c.after || '—'}</p>
+                            </details>
+                          </div>
+                        ))}
+                      </>
+                    )}
                     {pending.notes.map((n, i) => (
                       <div key={i}>{n}</div>
                     ))}
@@ -803,35 +1031,61 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                     >
                       Vazgeç
                     </button>
-                    <button className="primary" disabled={!!busy || before || bad} onClick={accept}>
+                    <button
+                      className="primary"
+                      disabled={!!busy || before || bad || noneSelected}
+                      onClick={accept}
+                    >
                       <Check />
                       Değişiklikleri uygula
                     </button>
                   </div>
                 </div>
               )}
-              {!pending && !journal && (
+              {!journal && (!pending || (doc.mode === 'cv' && !draft)) && (
                 <div className="gh-choose">
+                  {!pending && (
+                    <button
+                      className="link"
+                      disabled={!!busy}
+                      onClick={() => {
+                        if (!projectsAllowed) {
+                          setError(projectHelp)
+                          return
+                        }
+                        setGithub(projectAddress)
+                        setError('')
+                      }}
+                    >
+                      <GithubLogo weight="fill" />
+                      GitHub’dan proje al
+                    </button>
+                  )}
                   <button
-                    className="link"
+                    className="link ai-share"
+                    aria-pressed={panel === 'data'}
                     disabled={!!busy}
-                    onClick={() => {
-                      if (!projectsAllowed) {
-                        setError(projectHelp)
-                        return
-                      }
-                      setGithub(projectAddress)
-                      setError('')
-                    }}
+                    onClick={() => setPanel(panel === 'data' ? undefined : 'data')}
                   >
-                    <GithubLogo weight="fill" />
-                    GitHub’dan proje al
+                    Gönderilecekler
                   </button>
-                  {projectPrompt && projectsAllowed && <small>Önce proje seçimi</small>}
                 </div>
               )}
               {!journal && (!pending || (doc.mode === 'cv' && !draft)) && (
                 <div className="ai-compose">
+                  {doc.mode === 'cv' && doc.cv.application && scope === 'all' && !pending && !prompt && (
+                    <button
+                      className="link job-prompt"
+                      type="button"
+                      title="İlan metni sadece Gönder düğmesine bastığınızda paylaşılır"
+                      onClick={() => {
+                        setPrompt(applicationPrompt(doc.cv.application!))
+                        input.current?.focus()
+                      }}
+                    >
+                      İlana göre öneri hazırla
+                    </button>
+                  )}
                   <textarea
                     ref={input}
                     aria-label="Talimat"
@@ -864,7 +1118,11 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
                     ? 'Değişen alanların önceki ve sonraki hâlini görmek için bir kaydı açın. Geçmiş yalnızca bu cihazda saklanır.'
                     : projectPrompt && projectsAllowed && !pending
                       ? 'GitHub adresiyle önce herkese açık depolar listelenir. Projeleri seçmeden ChatGPT’ye istek gönderilmez.'
-                      : 'Geçmiş bu cihazda saklanır. Gönderince seçili alan, talimat ve aynı alandan son 6 kayıt OpenAI ile paylaşılır. Fotoğraf ve PDF gönderilmez.'}
+                      : (prefs.logging ? 'Yerel geçmiş açık. ' : 'Geçmiş bu oturumla sınırlı. ') +
+                        (prefs.mask ? 'Maskeleme açık. ' : '') +
+                        'OpenAI ile talimat, seçili alan ve ' +
+                        (request?.history.length || 0) +
+                        ' kayıt paylaşılır.'}
                 </small>
                 <div className="row between wrap">
                   <b>ChatGPT planı kullanılıyor</b>
@@ -875,7 +1133,27 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
           )}
         </section>
         <section className="ai-preview">
-          <div className="row between">
+          {enabled && panel && !canPick && (
+            <AssistantControls
+              panel={panel}
+              close={() => setPanel(undefined)}
+              prefs={prefs}
+              update={changePrefs}
+              busy={!!busy}
+              frozen={!!pending}
+              terms={terms}
+              changeTerms={setTerms}
+              request={request}
+              entries={entries}
+              restore={restore}
+              remove={removeVersion}
+              notice={panel === 'versions' ? notice : ''}
+              rows={rows}
+              protectedIds={protectedIds}
+              protect={protect}
+            />
+          )}
+          <div className="row between" inert={!!panel && !canPick}>
             {pending ? (
               <div className="row tight">
                 <button aria-pressed={before} onClick={() => setBefore(true)}>
@@ -892,7 +1170,7 @@ function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void })
               {zoom ? 'Sayfaya sığdır' : 'Yakınlaştır'}
             </button>
           </div>
-          <div className={'ai-paper' + (zoom ? ' enlarged' : '')} ref={area}>
+          <div className={'ai-paper' + (zoom ? ' enlarged' : '')} ref={area} inert={!!panel && !canPick}>
             {doc.mode === 'cv' ? (
               scale > 0 && (
                 <div className="sheets">

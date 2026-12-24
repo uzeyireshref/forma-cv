@@ -1,5 +1,7 @@
-import { init, type WrappedPdfiumModule as Engine } from '@embedpdf/pdfium'
-import wasm from '@embedpdf/pdfium/pdfium.wasm?url'
+import type { WrappedPdfiumModule as Engine } from '@embedpdf/pdfium'
+import { binary, buffer, render, save, withPage } from './pdfEngine'
+import { inspectPage, isGrouped, translateLine } from './pdfObjects'
+import type { MoveMap } from './pdfMotion'
 import type { ProjectBox, ProjectLine } from './projects'
 
 export type Line = {
@@ -20,69 +22,10 @@ export type Preview = {
   count: number
   rotated: boolean
   image: ImageData
+  movement?: MoveMap
 }
-let loading: Promise<Engine> | undefined
-async function binary(path: string) {
-  const response = await fetch(path)
-  if (!response.ok) throw Error('PDF bileşenleri yüklenemedi.')
-  return response.arrayBuffer()
-}
-async function loadEngine() {
-  const engine = await init({ wasmBinary: await binary(wasm) })
-  engine.PDFiumExt_Init()
-  return engine
-}
-function buffer<T>(m: Engine, n: number, fn: (p: number) => T) {
-  const p = m.pdfium.wasmExports.malloc(n)
-  if (!p) throw Error('PDF belleğe alınamadı.')
-  try {
-    return fn(p)
-  } finally {
-    m.pdfium.wasmExports.free(p)
-  }
-}
-async function withPage<T>(
-  raw: Uint8Array,
-  pageNo: number,
-  fn: (m: Engine, doc: number, page: number, w: number, h: number, ox: number, oy: number) => T,
-) {
-  const m = await (loading ??= loadEngine())
-  return buffer(m, raw.length, (ptr) => {
-    m.pdfium.HEAPU8.set(raw, ptr)
-    const doc = m.FPDF_LoadMemDocument(ptr, raw.length, '')
-    if (!doc) throw Error('PDF açılamadı. Dosya bozuk veya parola korumalı olabilir.')
-    try {
-      if (m.FPDF_GetSignatureCount(doc) > 0)
-        throw Error('Bu belge dijital imzalı. Düzenlemek için imzasız kopyayı açın.')
-      const page = m.FPDF_LoadPage(doc, pageNo)
-      if (!page) throw Error('Sayfa okunamadı.')
-      try {
-        const w = m.FPDF_GetPageWidthF(page),
-          h = m.FPDF_GetPageHeightF(page)
-        if (!(w > 0 && h > 0 && w < 10000 && h < 10000)) throw Error('Sayfa boyutu desteklenmiyor.')
-        return buffer(m, 16, (p) => {
-          const box =
-            m.FPDFPage_GetCropBox(page, p, p + 4, p + 8, p + 12) ||
-            m.FPDFPage_GetMediaBox(page, p, p + 4, p + 8, p + 12)
-          return fn(
-            m,
-            doc,
-            page,
-            w,
-            h,
-            box ? m.pdfium.getValue(p, 'float') : 0,
-            box ? m.pdfium.getValue(p + 4, 'float') : 0,
-          )
-        })
-      } finally {
-        m.FPDF_ClosePage(page)
-      }
-    } finally {
-      m.FPDF_CloseDocument(doc)
-    }
-  })
-}
-function lines(m: Engine, page: number, w: number, h: number, ox: number, oy: number) {
+
+export function lines(m: Engine, page: number, w: number, h: number, ox: number, oy: number) {
   const items: Line[] = [],
     tp = m.FPDFText_LoadPage(page)
   if (!tp) return items
@@ -160,81 +103,50 @@ function lines(m: Engine, page: number, w: number, h: number, ox: number, oy: nu
   }
   return result
 }
-export function preview(raw: Uint8Array, n: number): Promise<Preview> {
+
+export function preview(raw: Uint8Array, n: number, forEditor = false): Promise<Preview> {
   return withPage(raw, n, (m, doc, page, width, height, ox, oy) => {
-    const scale = Math.min(2.5, 2600 / Math.max(width, height))
-    const w = Math.max(1, Math.round(width * scale)),
-      h = Math.max(1, Math.round(height * scale))
-    const bmp = m.FPDFBitmap_Create(w, h, 0)
-    if (!bmp) throw Error('Önizleme oluşturulamadı.')
-    try {
-      m.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xffffffff)
-      m.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, 1)
-      const image = new ImageData(w, h),
-        data = image.data
-      const start = m.FPDFBitmap_GetBuffer(bmp),
-        heap = m.pdfium.HEAPU8
-      for (let i = 0; i < data.length; i += 4) {
-        data[i] = heap[start + i + 2]
-        data[i + 1] = heap[start + i + 1]
-        data[i + 2] = heap[start + i]
-        data[i + 3] = 255
-      }
-      const rotated = m.FPDFPage_GetRotation(page) !== 0
-      const portrait = rotated
-        ? undefined
-        : buffer(m, 16, (p) => {
-            const at = (n: number) => m.pdfium.getValue(p + n, 'float')
-            for (let i = 0; i < m.FPDFPage_CountObjects(page); i++) {
-              const obj = m.FPDFPage_GetObject(page, i)
-              if (
-                !obj ||
-                m.FPDFPageObj_GetType(obj) !== 3 ||
-                !m.FPDFPageObj_GetBounds(obj, p, p + 4, p + 8, p + 12)
-              )
-                continue
-              const x = at(0) - ox,
-                y = height + oy - at(12),
-                w = at(8) - at(0),
-                h = at(12) - at(4)
-              if (
-                y >= 0 &&
-                x >= 0 &&
-                y < height * 0.23 &&
-                w > 40 &&
-                w < width * 0.33 &&
-                w / h > 0.55 &&
-                w / h < 1.35
-              )
-                return { x, y, width: w, height: h }
-            }
-          })
-      return {
-        portrait,
-        image,
-        width,
-        height,
-        count: m.FPDF_GetPageCount(doc),
-        rotated,
-        lines: rotated ? [] : lines(m, page, width, height, ox, oy),
-      }
-    } finally {
-      m.FPDFBitmap_Destroy(bmp)
+    const image = render(m, page, width, height)
+    const rotated = m.FPDFPage_GetRotation(page) !== 0
+    const portrait = rotated
+      ? undefined
+      : buffer(m, 16, (p) => {
+          const at = (n: number) => m.pdfium.getValue(p + n, 'float')
+          for (let i = 0; i < m.FPDFPage_CountObjects(page); i++) {
+            const obj = m.FPDFPage_GetObject(page, i)
+            if (
+              !obj ||
+              m.FPDFPageObj_GetType(obj) !== 3 ||
+              !m.FPDFPageObj_GetBounds(obj, p, p + 4, p + 8, p + 12)
+            )
+              continue
+            const x = at(0) - ox,
+              y = height + oy - at(12),
+              w = at(8) - at(0),
+              h = at(12) - at(4)
+            if (
+              y >= 0 &&
+              x >= 0 &&
+              y < height * 0.23 &&
+              w > 40 &&
+              w < width * 0.33 &&
+              w / h > 0.55 &&
+              w / h < 1.35
+            )
+              return { x, y, width: w, height: h }
+          }
+        })
+    return {
+      portrait,
+      movement: forEditor && !rotated ? inspectPage(m, doc, page, width, height, ox, oy) : undefined,
+      image,
+      width,
+      height,
+      count: m.FPDF_GetPageCount(doc),
+      rotated,
+      lines: rotated ? [] : lines(m, page, width, height, ox, oy),
     }
   })
-}
-function save(m: Engine, doc: number) {
-  const writer = m.PDFiumExt_OpenFileWriter()
-  try {
-    if (!m.PDFiumExt_SaveAsCopy(doc, writer)) throw Error('PDF kopyası üretilemedi.')
-    const size = m.PDFiumExt_GetFileWriterSize(writer)
-    return buffer(m, size, (p) => {
-      m.PDFiumExt_GetFileWriterData(writer, p, size)
-      return m.pdfium.HEAPU8.slice(p, p + size)
-    })
-  } finally {
-    m.PDFiumExt_CloseFileWriter(writer)
-  }
 }
 function projectObjects(m: Engine, page: number, box: ProjectBox, ox: number, top: number) {
   const ids = new Set(box.lines.flatMap((l) => l.ids))
@@ -309,6 +221,32 @@ export async function modify(
   projects?: ProjectBox,
 ) {
   const edits: ProjectLine[] = !changes ? [] : Array.isArray(changes) ? [...changes] : [changes]
+  // Position-only changes (including AI suggestions) must preserve the source objects.
+  if (!projects && edits.some((l) => l.ids.length && l.text.trim())) {
+    const movement = await withPage(raw, n, (m, doc, page, w, h, ox, oy) => {
+      const original = lines(m, page, w, h, ox, oy)
+      for (const edit of edits) {
+        if (!edit.ids.length) continue
+        const source = original.find(
+          (row) => row.ids.length === edit.ids.length && row.ids.every((id, i) => id === edit.ids[i]),
+        )
+        if (!source) throw Error('Satır değişmiş. Yeniden seçin.')
+        if (
+          edit.text !== source.text ||
+          edit.bold !== source.bold ||
+          edit.color !== source.color ||
+          edit.size !== source.size
+        )
+          continue
+        if (edits.length !== 1) throw Error('Konum değişikliğini diğer düzenlemelerden ayrı uygulayın.')
+        const dx = edit.x - source.x,
+          dy = edit.y - source.y
+        if (!dx && !dy) return raw
+        return translateLine(m, doc, page, n, w, h, ox, oy, source, { dx, dy })
+      }
+    })
+    if (movement) return movement
+  }
   const start = (line: Line) => (line.ids.length ? Math.min(...line.ids) : Infinity)
   edits.sort((a, b) => start(a) - start(b))
   const files = new Map<boolean, Uint8Array>()
@@ -335,6 +273,8 @@ export async function modify(
     if (new Set(ids).size !== ids.length) throw Error('Aynı PDF nesnesi iki kez seçildi.')
     for (const index of ids) {
       const old = m.FPDFPage_GetObject(page, index)
+      if (old && isGrouped(m, old))
+        throw Error('Bu alan bir grubun parçası. Önce Nesneler bölümünde grubu çözün.')
       if (
         !old ||
         !(m.FPDFPageObj_GetType(old) === 1 || (projects && m.FPDFPageObj_GetType(old) === 2)) ||
