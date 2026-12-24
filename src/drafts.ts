@@ -1,3 +1,4 @@
+import { settings } from './preferences'
 import { write, type Library, type Archive } from './storage'
 
 export type SaveStatus = 'Kaydediliyor' | 'Kaydedildi' | 'Kayıt başarısız'
@@ -24,7 +25,8 @@ export class Drafts {
 
   schedule(next: Library) {
     if (next === this.saved && !this.dirty) return
-    const immediate = next.id !== this.saved?.id || next.docs.length !== this.saved?.docs.length
+    const delay = settings().delay
+    const immediate = !delay || next.id !== this.saved?.id || next.docs.length !== this.saved?.docs.length
     this.pending = next
     this.status('Kaydediliyor')
     if (immediate) {
@@ -34,7 +36,7 @@ export class Drafts {
     const now = performance.now()
     this.since ??= now
     window.clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => void this.flush(), Math.min(400, 2000 - (now - this.since)))
+    this.timer = window.setTimeout(() => void this.flush(), Math.min(delay, 2000 - (now - this.since)))
   }
 
   private async drain() {

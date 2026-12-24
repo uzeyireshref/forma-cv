@@ -1,4 +1,4 @@
-import { entry, section, uid, fonts, templates, photoFree, type CV, type Entry } from './model'
+import { entry, section, uid, fonts, stylesFor, photoFree, type CV, type Entry } from './model'
 import type { Line, Preview } from './pdf'
 
 type Row = Record<string, unknown>
@@ -70,7 +70,13 @@ export function cvContext(cv: CV, scope: string) {
     density: cv.density,
     photo: cv.photo,
     hasPhoto: !!cv.profile.photo,
-    templates: templates.map((t) => ({ ...t, supportsPhoto: !photoFree(t.id) })),
+    templates: stylesFor(cv).map(({ id, name, description, color, layout }) => ({
+      id,
+      name: layout ? 'PDF layout' : name,
+      description,
+      color,
+      supportsPhoto: !photoFree(id),
+    })),
     fonts,
   }
   const profile = Object.fromEntries(profileKeys.map((k) => [k, cv.profile[k]]))
@@ -117,7 +123,7 @@ export function proposeCV(base: CV, scope: string, changes: Row[]) {
     } else if (op === 'design') {
       only(change, ['op', 'template', 'color', 'font', 'density', 'photo'])
       if ('template' in change) {
-        const t = templates.find((t) => t.id === change.template)
+        const t = stylesFor(cv).find((t) => t.id === change.template)
         check(t)
         if (t.id !== cv.template) cv.color = ''
         cv.template = t.id

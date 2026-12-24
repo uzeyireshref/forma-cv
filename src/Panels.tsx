@@ -39,12 +39,17 @@ import {
   section,
   sample,
   templates,
+  layoutStyle,
+  type Style,
   uid,
   blank,
   type CV,
   type Profile,
   type Section,
 } from './model'
+import { LayoutTools } from './LayoutTools'
+import { availableLayouts } from './layoutLibrary'
+import { withLayout } from './layout'
 import { Thumb } from './Paper'
 import { detached } from './applications'
 import { adjacent, choices, reorder, type Item, type Place } from './order'
@@ -419,26 +424,38 @@ export function Editor({
   )
 }
 const mini = sample()
-const Mini = memo(({ id }: { id: CV['template'] }) => <Thumb cv={{ ...mini, template: id }} />)
+const Mini = memo(({ id, layout }: { id: CV['template']; layout?: CV['layout'] }) => (
+  <Thumb cv={layout ? withLayout(mini, layout) : { ...mini, template: id }} />
+))
 const palette = ['#214956', '#243f68', '#376656', '#995946', '#644678', '#282e39']
 export function Design({ cv, update }: Edit) {
   const [gallery, setGallery] = useState(false)
+  const custom = cv.layout && cv.layout.id === cv.template
+  const styles: Style[] = [
+    ...(cv.layout ? [layoutStyle(cv.layout)] : []),
+    ...availableLayouts()
+      .filter((l) => l.id !== cv.layout?.id)
+      .map(layoutStyle),
+    ...templates,
+  ]
   function cards(big = false) {
     return (
       <div className={'gallery' + (big ? ' big' : '')}>
-        {templates.map((t) => (
+        {styles.map((t) => (
           <button
             key={t.id}
             className={'choice ' + (cv.template === t.id ? 'selected' : '')}
             aria-pressed={cv.template === t.id}
             title={t.description}
             onClick={() => {
-              update({ template: t.id, color: '', font: 0 })
+              if (t.layout) {
+                if (cv.template !== t.id) update(withLayout(cv, t.layout))
+              } else update({ template: t.id, color: '', font: 0 })
               setGallery(false)
             }}
           >
             <div className="tile">
-              <Mini id={t.id} />
+              <Mini id={t.id} layout={t.layout} />
               {cv.template === t.id && (
                 <span className="check">
                   <Check weight="bold" />
@@ -529,6 +546,12 @@ export function Design({ cv, update }: Edit) {
         </div>
         {photoFree(cv.template) && <small>Bu şablon fotoğrafsızdır.</small>}
       </div>
+      {custom && (
+        <details className="editor-layout" open>
+          <summary>PDF tasarımı</summary>
+          <LayoutTools key={cv.id} cv={cv} update={update} />
+        </details>
+      )}
       <div className="templateTitle row between">
         <h3>
           <Columns />

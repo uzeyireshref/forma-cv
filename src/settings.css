@@ -1,0 +1,95 @@
+:root[data-theme='blue'] {
+  --accent: #274e86;
+  --hover: #eef4fc;
+  --tint: #d7e6fb;
+}
+:root[data-theme='clay'] {
+  --accent: #97442c;
+  --hover: #fbf1ec;
+  --tint: #f5dacf;
+}
+:root:is([data-theme='blue'], [data-theme='clay']) .home-new {
+  background: linear-gradient(115deg, var(--hover), var(--tint));
+  color: var(--accent);
+}
+:root:is([data-theme='blue'], [data-theme='clay']) .home-new :is(p, button.outline) {
+  color: inherit;
+}
+:root:is([data-theme='blue'], [data-theme='clay']) :is(.primary, .toolbar .brand > span) {
+  background: var(--accent);
+}
+:root:is([data-theme='blue'], [data-theme='clay']) .primary:hover {
+  background: color-mix(in srgb, var(--accent), black 14%);
+}
+:root:is([data-theme='blue'], [data-theme='clay'])
+  :is(.home-rail nav button[aria-current], .home-rail button:hover) {
+  color: var(--accent);
+  background: var(--hover);
+}
+:root:is([data-theme='blue'], [data-theme='clay']) :is(.stage, .transfer-stage, .ai-preview) {
+  background: var(--hover);
+}
+dialog:has(.settings-panel) {
+  width: min(550px, 94vw);
+}
+.settings-panel,
+.settings-panel section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.settings-panel section {
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-panel h3 {
+  font-size: 14px;
+  color: var(--accent);
+}
+.settings-panel label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 500;
+}
+.settings-panel select {
+  width: 180px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+}
+.settings-panel .row select {
+  width: 70%;
+}
+.settings-panel small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.settings-panel [role='alert'] {
+  color: #9c382a;
+}
+.settings-panel [role='switch'] {
+  flex: none;
+}
+:root[data-theme='blue'] .home-rail {
+  background: #182e4b;
+}
+:root[data-theme='blue'] .home-rail .brand span {
+  background: #a9cef9;
+  color: #182e4b;
+}
+:root[data-theme='blue'] .home-rail .brand b {
+  color: #a9cef9;
+}
+:root[data-theme='clay'] .home-rail {
+  background: #462b26;
+}
+:root[data-theme='clay'] .home-rail .brand span {
+  background: #f8c5aa;
+  color: #462b26;
+}
+:root[data-theme='clay'] .home-rail .brand b {
+  color: #f8c5aa;
+}

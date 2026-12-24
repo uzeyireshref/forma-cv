@@ -30,13 +30,19 @@ import { masker, outgoing, reviewCV, reviewPDF, type Choice } from './aiReview'
 import { sameLine } from './pdfIdentity'
 import type { Line, Preview } from './pdf'
 import { cvContext, pdfContext, proposeCV, proposePDF, parseReply } from './changes'
+import { languages, settings } from './preferences'
 import { applicationPrompt } from './applications'
 
-type Account = { key: string; label: string; connected: boolean; enabled: boolean; welcome: boolean }
-type Status = { active: string | null; accounts: Account[] }
+import { chat, WorkspaceDenied, type Status } from './chat'
 type Model = { slug: string; name: string }
 export type Source =
-  | { mode: 'cv'; cv: CV; restore: (value: CV) => void; apply: (value: CV, ref: ChangeRef) => void }
+  | {
+      mode: 'cv'
+      intent?: 'create' | 'job'
+      cv: CV
+      restore: (value: CV) => void
+      apply: (value: CV, ref: ChangeRef) => void
+    }
   | {
       mode: 'pdf'
       view: Preview
@@ -53,13 +59,6 @@ type Proposal = (
   | { cv: CV; raw?: CV }
   | { view: Preview; bytes: Uint8Array; diff: Difference[]; lines?: Line[]; raw?: Line[] }
 ) & { notes: string[]; choices?: Choice[]; excluded?: number[] }
-class WorkspaceDenied extends Error {}
-async function chat<T>(action: string, args?: unknown) {
-  const result = await window.forma!.chat(action, args)
-  if (result.workspaceDenied) throw new WorkspaceDenied(result.error)
-  if (result.error) throw Error(result.error)
-  return result.value as T
-}
 function ImagePreview({ view }: { view: Preview }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
@@ -67,7 +66,18 @@ function ImagePreview({ view }: { view: Preview }) {
   }, [view])
   return <canvas ref={ref} width={view.image.width} height={view.image.height} aria-label="PDF önizlemesi" />
 }
-export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss: () => void }) {
+export default function AssistantDialog({
+  doc,
+  dismiss,
+}: {
+  doc: Source
+  dismiss: (hasConversation?: boolean) => void
+}) {
+  const creating = doc.mode === 'cv' && doc.intent === 'create'
+  const targeting = doc.mode === 'cv' && doc.intent === 'job'
+  const [language, setLanguage] = useState(
+    () => (doc.mode === 'cv' && doc.cv.language) || settings().language,
+  )
   const modal = useRef<HTMLDialogElement>(null),
     area = useRef<HTMLDivElement>(null),
     conversation = useRef<HTMLDivElement>(null),
@@ -123,6 +133,8 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
   const projectAddress = githubSource(prompt)
   const projectPrompt =
     !!projectAddress &&
+    !targeting &&
+    !creating &&
     (/proje|project|layihə|repo|depo|git\s+ve|incele|içe aktar/i.test(prompt) || !prompt.trim().includes(' '))
   const projectHelp =
     doc.mode === 'pdf'
@@ -148,7 +160,7 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
     enabled && valid && (!projectPrompt || pending)
       ? outgoing(
           doc.mode === 'cv'
-            ? cvContext(current || doc.cv, scope)
+            ? { ...cvContext(current || doc.cv, scope), ...(creating ? { creation: language } : {}) }
             : pdfContext(doc.view, doc.page, pdfScope, doc.edit),
           prompt,
           history,
@@ -216,22 +228,28 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
   }
   const live = useRef(true)
   const onCount = useCallback((_: number, overflow: boolean) => setBad(overflow), [])
-  const instruction =
-    doc.mode === 'pdf'
-      ? 'Metni düzeltin veya sayfaya yeni bir satır ekleyin.'
-      : 'Bir bölüm seçin veya tüm CV için talimat yazın.'
-  const examples =
-    doc.mode === 'pdf'
-      ? ['Yazım hatalarını düzelt.', 'Metni İngilizceye çevir.']
-      : scope === 'all'
-        ? [
-            'Özetimi iki cümleye indir.',
-            'Tek sütunlu, lacivert bir tasarım seç.',
-            'İş deneyimlerimi daha net bir dille yaz.',
-          ]
-        : scope === 'design'
-          ? ['Kurumsal ve fotoğrafsız bir şablon seç.', 'Yazı boyutunu daha kompakt yap.']
-          : ['Bu alanı İngilizceye çevir.', 'Yazımı ve noktalama işaretlerini düzelt.']
+  const instruction = creating
+    ? 'Adını, hedeflediğin işi ve deneyimlerini anlat. Eksik kalanları birlikte tamamlayalım.'
+    : targeting
+      ? 'İlan ve hedef dil talimata eklendi. Göndermeden önce metni kontrol et.'
+      : doc.mode === 'pdf'
+        ? 'Metni düzeltin veya sayfaya yeni bir satır ekleyin.'
+        : 'Bir bölüm seçin veya tüm CV için talimat yazın.'
+  const examples = creating
+    ? ['Bana tek tek sorular sorarak başla.', 'Deneyimlerimi kendi sözlerimle anlatacağım.']
+    : targeting
+      ? []
+      : doc.mode === 'pdf'
+        ? ['Yazım hatalarını düzelt.', 'Metni İngilizceye çevir.']
+        : scope === 'all'
+          ? [
+              'Özetimi iki cümleye indir.',
+              'Tek sütunlu, lacivert bir tasarım seç.',
+              'İş deneyimlerimi daha net bir dille yaz.',
+            ]
+          : scope === 'design'
+            ? ['Kurumsal ve fotoğrafsız bir şablon seç.', 'Yazı boyutunu daha kompakt yap.']
+            : ['Bu alanı İngilizceye çevir.', 'Yazımı ve noktalama işaretlerini düzelt.']
   function reset() {
     setPanel(undefined)
     setNotice('')
@@ -291,6 +309,8 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
       if (!live.current) return
       setLoginHelp(false)
       reset()
+      if (targeting && doc.mode === 'cv' && doc.cv.application)
+        setPrompt(applicationPrompt(doc.cv.application))
       setHistory([])
       setPrefs(defaults)
       setEntries([])
@@ -319,7 +339,7 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
           const last = saved.findLast(
             (m) => m.role === 'user' && !m.local && (doc.mode === 'cv' || m.scope.startsWith(doc.page + '/')),
           )?.scope
-          if (last && doc.mode === 'cv') setScope(last)
+          if (!targeting && !creating && last && doc.mode === 'cv') setScope(last)
           else if (last && doc.mode === 'pdf' && !doc.edit) setScope(last.slice(last.indexOf('/') + 1))
         } catch {
           setPrefs({ ...defaults, logging: false, mask: true, shareHistory: false })
@@ -497,6 +517,15 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
   }
   function accept() {
     if (!pending || busy || noneSelected) return
+    if (
+      creating &&
+      'cv' in pending &&
+      !Object.values(pending.cv.profile).some((v) => v.trim()) &&
+      !pending.cv.sections.some((s) => s.text.trim() || s.entries.length)
+    ) {
+      setError('Önce CV için bilgi ekleyin veya önerilen içeriklerden birini seçin.')
+      return
+    }
     void run('apply', async () => {
       const diff = 'cv' in pending ? (doc.mode === 'cv' ? cvDiff(doc.cv, pending.cv) : []) : pending.diff
       const event = record(
@@ -505,7 +534,7 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
         !!draft,
         diff,
       )
-      const version = prefs.snapshots ? { id: uid(), label, time: Date.now() } : undefined
+      const version = !creating && prefs.snapshots ? { id: uid(), label, time: Date.now() } : undefined
       if (version) {
         try {
           await checkpoint(
@@ -523,7 +552,7 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
       const ref = { ...memory, event }
       try {
         if ('cv' in pending && doc.mode === 'cv') {
-          doc.apply(pending.cv, ref)
+          doc.apply(creating ? { ...pending.cv, language } : pending.cv, ref)
         } else if ('bytes' in pending && doc.mode === 'pdf') {
           await doc.apply(pending.bytes, ref, pending.lines || [])
         }
@@ -534,6 +563,7 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
       if (version) setEntries((old) => [version, ...old])
       await remember(event)
       reset()
+      if (creating || targeting) dismiss(true)
     })
   }
   const limited = error.includes('sınırına')
@@ -582,13 +612,13 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
       aria-label="ChatGPT ile düzenle"
       onCancel={(e) => {
         if (busy === 'apply') e.preventDefault()
-        else dismiss()
+        else dismiss(history.length > 0 && prefs.logging)
       }}
     >
       <div className="ai-top">
         <h2>
           <Sparkle weight="fill" />
-          ChatGPT ile düzenle
+          {creating ? 'AI ile CV oluştur' : targeting ? 'İlana özel CV' : 'ChatGPT ile düzenle'}
         </h2>
         {account?.connected && (
           <div className="row end">
@@ -611,7 +641,12 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
             </button>
           </div>
         )}
-        <button className="icon" title="Asistanı kapat" disabled={busy === 'apply'} onClick={dismiss}>
+        <button
+          className="icon"
+          title="Asistanı kapat"
+          disabled={busy === 'apply'}
+          onClick={() => dismiss(history.length > 0 && prefs.logging)}
+        >
           <X />
         </button>
       </div>
@@ -697,13 +732,17 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                   : account?.connected
                     ? 'Plan izni gerekli'
                     : doc.mode === 'cv'
-                      ? 'CV’nizi kendi sözlerinizle düzenleyin'
+                      ? creating
+                        ? 'Sohbet ederek CV oluşturun'
+                        : 'CV’nizi kendi sözlerinizle düzenleyin'
                       : 'PDF’nizi yazarak düzenleyin'}
               </h3>
               {!account?.connected && (
                 <p>
                   {doc.mode === 'cv'
-                    ? 'Deneyimlerinizi yeniden yazın, yeni bir bölüm ekleyin veya tasarımı değiştirin.'
+                    ? creating
+                      ? 'Kendinizi anlatın. ChatGPT eksik bilgileri sorup düzenlenebilir bir CV hazırlasın.'
+                      : 'Deneyimlerinizi yeniden yazın, yeni bir bölüm ekleyin veya tasarımı değiştirin.'
                     : 'Seçili satırı veya bu sayfadaki metinleri düzenleyin.'}{' '}
                   Önerileri uygulamadan önce belgede karşılaştırın.
                 </p>
@@ -769,61 +808,78 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
           ) : (
             <>
               <div className="ai-select">
-                <label>
-                  Düzenlenecek alan
-                  <select
-                    aria-label="Düzenlenecek alan"
-                    value={scope}
-                    disabled={!!busy || !!pending}
-                    onChange={(e) => {
-                      setScope(e.target.value)
-                      setJournal(false)
-                      setError('')
-                      setLimit(30)
-                    }}
-                  >
-                    {!valid && (
-                      <option value={scope} disabled>
-                        Yeniden seçin
-                      </option>
-                    )}
-                    {doc.mode === 'cv' ? (
-                      <>
-                        <option value="all">Tüm CV</option>
-                        <option value="profile">Kişisel bilgiler</option>
-                        <option value="design">Yalnızca tasarım</option>
-                        {doc.cv.sections.map((s) =>
-                          s.entries.length ? (
-                            <optgroup key={s.id} label={s.title}>
-                              <option value={s.id}>{s.title} · Tümü</option>
-                              {s.entries.map((item, i) => (
-                                <option key={item.id} value={'entry/' + item.id}>
-                                  {[item.org, item.title].filter(Boolean).join(' · ').slice(0, 65) ||
-                                    'Kayıt ' + (i + 1)}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ) : (
-                            <option key={s.id} value={s.id}>
-                              {s.title}
+                {creating ? (
+                  <label>
+                    CV dili
+                    <select
+                      disabled={!!busy || !!pending}
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value as typeof language)}
+                    >
+                      {Object.entries(languages).map(([key, l]) => (
+                        <option key={key} value={key}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label>
+                    Düzenlenecek alan
+                    <select
+                      aria-label="Düzenlenecek alan"
+                      value={scope}
+                      disabled={!!busy || !!pending}
+                      onChange={(e) => {
+                        setScope(e.target.value)
+                        setJournal(false)
+                        setError('')
+                        setLimit(30)
+                      }}
+                    >
+                      {!valid && (
+                        <option value={scope} disabled>
+                          Yeniden seçin
+                        </option>
+                      )}
+                      {doc.mode === 'cv' ? (
+                        <>
+                          <option value="all">Tüm CV</option>
+                          <option value="profile">Kişisel bilgiler</option>
+                          <option value="design">Yalnızca tasarım</option>
+                          {doc.cv.sections.map((s) =>
+                            s.entries.length ? (
+                              <optgroup key={s.id} label={s.title}>
+                                <option value={s.id}>{s.title} · Tümü</option>
+                                {s.entries.map((item, i) => (
+                                  <option key={item.id} value={'entry/' + item.id}>
+                                    {[item.org, item.title].filter(Boolean).join(' · ').slice(0, 65) ||
+                                      'Kayıt ' + (i + 1)}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ) : (
+                              <option key={s.id} value={s.id}>
+                                {s.title}
+                              </option>
+                            ),
+                          )}
+                        </>
+                      ) : doc.edit ? (
+                        <option value={scope}>Seçili metin</option>
+                      ) : (
+                        <>
+                          <option value="page">Sayfa {doc.page + 1}</option>
+                          {doc.view.lines.map((l, i) => (
+                            <option key={i} value={doc.lineKeys[i]}>
+                              {i + 1} · {l.text.slice(0, 50)}
                             </option>
-                          ),
-                        )}
-                      </>
-                    ) : doc.edit ? (
-                      <option value={scope}>Seçili metin</option>
-                    ) : (
-                      <>
-                        <option value="page">Sayfa {doc.page + 1}</option>
-                        {doc.view.lines.map((l, i) => (
-                          <option key={i} value={doc.lineKeys[i]}>
-                            {i + 1} · {l.text.slice(0, 50)}
-                          </option>
-                        ))}
-                      </>
-                    )}
-                  </select>
-                </label>
+                          ))}
+                        </>
+                      )}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Model
                   <select
@@ -845,45 +901,47 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                   Önceki alan güvenle eşleşmedi. Göndermek için yeniden seçim yapın.
                 </p>
               )}
-              <div className="ai-memory">
-                <button
-                  aria-pressed={!journal && panel !== 'versions'}
-                  onClick={() => {
-                    setLimit(30)
-                    setJournal(false)
-                    setPanel(undefined)
-                  }}
-                >
-                  Sohbet
-                </button>
-                <button
-                  aria-pressed={journal && panel !== 'versions'}
-                  onClick={() => {
-                    setLimit(30)
-                    setJournal(true)
-                    setPanel(undefined)
-                  }}
-                >
-                  Değişiklikler
-                </button>
-                <button
-                  aria-pressed={panel === 'versions'}
-                  disabled={!!busy || !!pending}
-                  onClick={() => {
-                    setNotice('')
-                    setPanel(panel === 'versions' ? undefined : 'versions')
-                  }}
-                >
-                  Sürümler
-                </button>
-                <button
-                  className="end"
-                  disabled={!!busy || !!pending || (!history.length && prefs.logging)}
-                  onClick={clear}
-                >
-                  Geçmişi sil
-                </button>
-              </div>
+              {!creating && (
+                <div className="ai-memory">
+                  <button
+                    aria-pressed={!journal && panel !== 'versions'}
+                    onClick={() => {
+                      setLimit(30)
+                      setJournal(false)
+                      setPanel(undefined)
+                    }}
+                  >
+                    Sohbet
+                  </button>
+                  <button
+                    aria-pressed={journal && panel !== 'versions'}
+                    onClick={() => {
+                      setLimit(30)
+                      setJournal(true)
+                      setPanel(undefined)
+                    }}
+                  >
+                    Değişiklikler
+                  </button>
+                  <button
+                    aria-pressed={panel === 'versions'}
+                    disabled={!!busy || !!pending}
+                    onClick={() => {
+                      setNotice('')
+                      setPanel(panel === 'versions' ? undefined : 'versions')
+                    }}
+                  >
+                    Sürümler
+                  </button>
+                  <button
+                    className="end"
+                    disabled={!!busy || !!pending || (!history.length && prefs.logging)}
+                    onClick={clear}
+                  >
+                    Geçmişi sil
+                  </button>
+                </div>
+              )}
               {memoryError && (
                 <p className="ai-error" role="alert">
                   {memoryError}
@@ -895,7 +953,13 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                 )}
                 {!journal && !history.length && model && (
                   <div className="ai-examples">
-                    <h3>Neyi değiştirelim?</h3>
+                    <h3>
+                      {creating
+                        ? 'Biraz kendinden bahset'
+                        : targeting
+                          ? 'Önerileri birlikte inceleyelim'
+                          : 'Neyi değiştirelim?'}
+                    </h3>
                     <p>{instruction}</p>
                     {examples.map((example) => (
                       <button
@@ -1037,14 +1101,14 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                       onClick={accept}
                     >
                       <Check />
-                      Değişiklikleri uygula
+                      {creating ? 'CV’yi oluştur' : 'Değişiklikleri uygula'}
                     </button>
                   </div>
                 </div>
               )}
               {!journal && (!pending || (doc.mode === 'cv' && !draft)) && (
                 <div className="gh-choose">
-                  {!pending && (
+                  {!pending && !creating && !targeting && (
                     <button
                       className="link"
                       disabled={!!busy}
@@ -1089,7 +1153,13 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                   <textarea
                     ref={input}
                     aria-label="Talimat"
-                    placeholder={pending ? 'Öneriyi nasıl değiştirelim?' : 'Nasıl düzenlememi istersiniz?'}
+                    placeholder={
+                      pending
+                        ? 'Öneriyi nasıl değiştirelim?'
+                        : creating
+                          ? 'Örneğin, iki yıldır arayüz tasarımcısıyım…'
+                          : 'Nasıl düzenlememi istersiniz?'
+                    }
                     value={prompt}
                     disabled={blocked}
                     maxLength={6000}
@@ -1118,11 +1188,13 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
                     ? 'Değişen alanların önceki ve sonraki hâlini görmek için bir kaydı açın. Geçmiş yalnızca bu cihazda saklanır.'
                     : projectPrompt && projectsAllowed && !pending
                       ? 'GitHub adresiyle önce herkese açık depolar listelenir. Projeleri seçmeden ChatGPT’ye istek gönderilmez.'
-                      : (prefs.logging ? 'Yerel geçmiş açık. ' : 'Geçmiş bu oturumla sınırlı. ') +
-                        (prefs.mask ? 'Maskeleme açık. ' : '') +
-                        'OpenAI ile talimat, seçili alan ve ' +
-                        (request?.history.length || 0) +
-                        ' kayıt paylaşılır.'}
+                      : creating && (!prefs.shareHistory || prefs.mask)
+                        ? 'Mesaj geçmişi paylaşılmıyor. Bilgileri tek mesajda verin. Talimat ve taslak OpenAI ile paylaşılır.'
+                        : (prefs.logging ? 'Yerel geçmiş açık. ' : 'Geçmiş bu oturumla sınırlı. ') +
+                          (prefs.mask ? 'Maskeleme açık. ' : '') +
+                          'OpenAI ile talimat, seçili alan ve ' +
+                          (request?.history.length || 0) +
+                          ' kayıt paylaşılır.'}
                 </small>
                 <div className="row between wrap">
                   <b>ChatGPT planı kullanılıyor</b>
@@ -1166,12 +1238,23 @@ export default function AssistantDialog({ doc, dismiss }: { doc: Source; dismiss
             ) : (
               <b>{doc.mode === 'cv' ? 'CV önizlemesi' : 'PDF · Sayfa ' + (doc.page + 1)}</b>
             )}
-            <button className="link" onClick={() => setZoom(!zoom)}>
-              {zoom ? 'Sayfaya sığdır' : 'Yakınlaştır'}
-            </button>
+            {(!creating || active) && (
+              <button className="link" onClick={() => setZoom(!zoom)}>
+                {zoom ? 'Sayfaya sığdır' : 'Yakınlaştır'}
+              </button>
+            )}
           </div>
           <div className={'ai-paper' + (zoom ? ' enlarged' : '')} ref={area} inert={!!panel && !canPick}>
-            {doc.mode === 'cv' ? (
+            {creating && !active ? (
+              <div className="creation-guide">
+                <Sparkle weight="duotone" size={38} />
+                <h3>CV önizlemen burada görünecek</h3>
+                <p>
+                  Bilgilerini tek seferde veya sohbet ederek paylaş. Hazır olduğunda taslağı inceleyip
+                  dilediğin alanları değiştir.
+                </p>
+              </div>
+            ) : doc.mode === 'cv' ? (
               scale > 0 && (
                 <div className="sheets">
                   <Paper

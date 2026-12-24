@@ -23,7 +23,7 @@ const current = new Set(await readdir(join(dist, 'assets')))
 for (const name of await readdir(assets)) {
   if (
     !current.has(name) &&
-    /^(index|Assistant|PdfEditor|pdf|pdfIdentity|pdfMoveWorker|PrintReview|preflightWorker)-[\w-]+\.(js|css)$/.test(
+    /^(index|Assistant|SettingsDialog|chat|CaretRight\.es|PdfEditor|pdf|pdfIdentity|pdfMoveWorker|PrintReview|preflightWorker)-[\w-]+\.(js|css)$/.test(
       name,
     )
   )

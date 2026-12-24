@@ -901,3 +901,29 @@
     transition: none;
   }
 }
+.home-new button.home-ai {
+  margin-top: 16px;
+  align-self: flex-start;
+  color: inherit;
+  padding: 4px 0;
+}
+.home-ai:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.home-pdf button {
+  min-height: 37px;
+}
+.home-rail {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.home-heading .row {
+  gap: 22px;
+}
+.home-heading.layout-add {
+  margin: 16px 0 0;
+}
+.layout-add button {
+  padding-block: 4px;
+}

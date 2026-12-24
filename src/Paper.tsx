@@ -16,6 +16,8 @@ import {
   type Section,
 } from './model'
 import './paper.css'
+import './extracted.css'
+import { inkOn } from './layout'
 import { SortLayer } from './SortLayer'
 import type { Place } from './order'
 import { contactHref } from './pdfLinks'
@@ -24,7 +26,7 @@ export const WIDTH = 793,
   HEIGHT = 1122
 type Block = { id: string; part: ReactNode; keep?: boolean; style?: string; entry?: string }
 type PickField = (id: string, target?: HTMLElement) => void
-type Columns = { main: Block[]; side: Block[] }
+type Columns = { main: Block[]; side: Block[]; banner?: ReactNode }
 function chunks(line: string) {
   if (contactHref('project', line)) return [line.trim()]
   const parts = []
@@ -147,25 +149,51 @@ function layout(cv: CV): Columns {
       )
     })
     .filter(Boolean)
+  const contactLabel =
+    cv.language === 'en' ||
+    cv.sections.some((s) => /^(?:education|skills|work experience|experience|languages)$/i.test(s.title))
+      ? 'Contact'
+      : cv.language === 'az' ||
+          cv.sections.some((s) => /^(?:təhsil|bacarıqlar|iş təcrübəsi)$/iu.test(s.title))
+        ? 'Əlaqə'
+        : 'İletişim'
   const info = contact.length > 0 && <div className="details">{contact}</div>
   const main: Block[] = [],
     side: Block[] = []
-  if (dual) {
+  const l = cv.layout?.id === t ? cv.layout : undefined
+  let banner: ReactNode
+  if (l) {
+    const inset = dual && l.portrait === 'side'
+    const sideContact = dual && l.contactSide
+    if (photo && inset) side.push({ id: 'person', part: photo, style: 'picture' })
+    if (info && sideContact)
+      side.push({
+        id: 'person',
+        part: (
+          <>
+            {l.contactHeading && <h2>{contactLabel}</h2>}
+            {info}
+          </>
+        ),
+        style: 'contact',
+      })
+    const identity = (
+      <>
+        {!inset && photo}
+        {name}
+        {!sideContact && info}
+      </>
+    )
+    if (!dual || l.full) banner = identity
+    else main.push({ id: 'person', part: identity, style: 'identity' })
+  } else if (dual) {
     if (photo) side.push({ id: 'person', part: photo, style: 'picture' })
     if (info)
       side.push({
         id: 'person',
         part: (
           <>
-            <h2>
-              {cv.sections.some((s) =>
-                /^(?:education|skills|work experience|experience|languages)$/i.test(s.title),
-              )
-                ? 'Contact'
-                : cv.sections.some((s) => /^(?:təhsil|bacarıqlar|iş təcrübəsi)$/iu.test(s.title))
-                  ? 'Əlaqə'
-                  : 'İletişim'}
-            </h2>
+            <h2>{contactLabel}</h2>
             {info}
           </>
         ),
@@ -190,15 +218,34 @@ function layout(cv: CV): Columns {
     const target = small ? side : main
     target.push(...blocks(s, small))
   }
-  return { main, side }
+  return { main, side, banner }
 }
 function Page({ cv, cols, pick }: { cv: CV; cols: Columns; pick?: PickField }) {
+  const l = cv.layout?.id === cv.template ? cv.layout : undefined
+  const primary = colorOf(cv)
+  const accent = l ? inkOn('#ffffff', primary) : primary
   const style = {
-    '--ink': colorOf(cv),
+    ...(l && {
+      '--rail': l.width + '%',
+      '--rail-fill': l.fill,
+      '--rail-ink': inkOn(l.fill, '#25303b'),
+      '--rail-title': inkOn(l.fill, primary),
+      '--banner-fill': l.banner,
+      '--banner-ink': inkOn(l.banner, primary),
+      '--leading': l.leading,
+      '--body': l.body + 'px',
+      '--head': l.heading + 'px',
+      '--name': l.nameSize + 'px',
+      '--gap': l.margin + 'px',
+      '--top-gap': l.top + 'px',
+      '--portrait': l.portraitSize + 'px',
+      '--round': l.round ? '50%' : '0',
+    }),
+    '--ink': accent,
     '--cv-font': cv.font ? '"' + fonts[cv.font] + '"' : undefined,
     '--d': cv.density,
   } as CSSProperties
-  const column = (key: keyof Columns) => (
+  const column = (key: 'main' | 'side') => (
     <div className={'column ' + key}>
       {cols[key].map((block, i) => (
         <div
@@ -215,7 +262,38 @@ function Page({ cv, cols, pick }: { cv: CV; cols: Columns; pick?: PickField }) {
     </div>
   )
   return (
-    <article className={'paper ' + cv.template + (cv.compact ? ' compact-spacing' : '')} style={style}>
+    <article
+      lang={
+        cv.sections.some((s) => /^(education|skills|work experience|experience|languages)$/i.test(s.title))
+          ? 'en'
+          : cv.language || 'tr'
+      }
+      className={
+        'paper ' +
+        (l
+          ? [
+              'extracted',
+              'rail-' + l.side,
+              'photo-' + l.portrait,
+              cols.banner ? 'has-banner' : '',
+              l.centered ? 'centered' : '',
+              l.rule ? 'ruled' : '',
+              l.upper ? 'uppercase' : '',
+            ].join(' ')
+          : cv.template) +
+        (cv.compact ? ' compact-spacing' : '')
+      }
+      style={style}
+    >
+      {cols.banner && (
+        <div
+          className="block identity extracted-header"
+          data-part="person"
+          onClick={(event) => pick?.('person', event.target as HTMLElement)}
+        >
+          {cols.banner}
+        </div>
+      )}
       {cv.template === 'peak' && (
         <div
           className="masthead block"
@@ -292,9 +370,18 @@ export function Paper({
       const side = paginate(ref.current!.querySelector('.side')!, all.side)
       const count = Math.max(main.pages.length, side.pages.length)
       setPages(
-        Array.from({ length: count }, (_, i) => ({ main: main.pages[i] || [], side: side.pages[i] || [] })),
+        Array.from({ length: count }, (_, i) => ({
+          main: main.pages[i] || [],
+          side: side.pages[i] || [],
+          banner: i === 0 ? all.banner : undefined,
+        })),
       )
-      onCount(count, main.overflow || side.overflow)
+      onCount(
+        count,
+        main.overflow ||
+          side.overflow ||
+          (ref.current!.querySelector('.extracted-header')?.clientHeight || 0) > HEIGHT - 64,
+      )
     }
     measure()
     if (document.fonts.status === 'loading') void document.fonts.ready.then(measure)

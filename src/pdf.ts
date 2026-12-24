@@ -11,6 +11,7 @@ export type Line = {
   size: number
   color: string
   bold: boolean
+  serif?: boolean
   ids: number[]
   width: number
 }
@@ -52,7 +53,10 @@ export function lines(m: Engine, page: number, w: number, h: number, ox: number,
         const width = Math.max(val(2) - ox - x, 2)
         const size = m.FPDFTextObj_GetFontSize(obj, p) ? Math.round(val(0) * scale * 10) / 10 : 11
         if (size < 1 || size > 300 || x < -2 || x > w || y < 0 || y > h + 1) continue
-        const bold = m.FPDFFont_GetWeight(m.FPDFTextObj_GetFont(obj)) >= 600
+        const font = m.FPDFTextObj_GetFont(obj)
+        const flags = font ? m.FPDFFont_GetFlags(font) : 0
+        const serif = flags > 0 && (flags & 2) !== 0
+        const bold = !!font && m.FPDFFont_GetWeight(font) >= 600
         const color = m.FPDFPageObj_GetFillColor(obj, p, p + 4, p + 8, p + 12)
           ? '#' +
             [0, 4, 8]
@@ -64,7 +68,7 @@ export function lines(m: Engine, page: number, w: number, h: number, ox: number,
               )
               .join('')
           : '#222222'
-        items.push({ x, y, text, width, size, bold, color, ids: [i] })
+        items.push({ x, y, text, width, size, bold, color, serif, ids: [i] })
       }
     })
   } finally {

@@ -1,4 +1,5 @@
-import { fonts, templates, uid, type CV, type Section } from './model'
+import { settings } from './preferences'
+import { fonts, styleOf, uid, type CV, type Section } from './model'
 import type { PageKeys } from './pdfIdentity'
 import type { Line, Preview } from './pdf'
 
@@ -52,7 +53,14 @@ export const defaults = {
 }
 export type Preferences = typeof defaults
 export async function preferences(id: MemoryKey): Promise<Preferences> {
-  return { ...defaults, ...(await access(false, (s) => s.get([...key(id), 'prefs']))) }
+  const { logging, snapshots, shareHistory } = settings()
+  return {
+    ...defaults,
+    logging,
+    snapshots,
+    shareHistory,
+    ...(await access(false, (s) => s.get([...key(id), 'prefs']))),
+  }
 }
 export const setPreferences = (id: MemoryKey, p: Preferences) =>
   access(true, (s) => s.put(p, [...key(id), 'prefs']))
@@ -213,7 +221,7 @@ export function cvDiff(a: CV, b: CV) {
   }
   const design = (c: CV) =>
     [
-      templates.find((t) => t.id === c.template)?.name,
+      styleOf(c).name,
       fonts[c.font],
       c.color || 'Varsayılan renk',
       c.density,

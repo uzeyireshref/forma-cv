@@ -5,7 +5,7 @@ import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { application, design, differences, included, matchPosting, synchronize } from './applications'
-import { entryVisible, hasContent, templates, type CV, type Job, type Template } from './model'
+import { entryVisible, hasContent, stylesFor, type CV, type Job, type Template } from './model'
 import { Paper, WIDTH, HEIGHT } from './Paper'
 import './applications.css'
 
@@ -50,7 +50,7 @@ function Example({
           value={template}
           onChange={(e) => setTemplate(e.target.value as Template)}
         >
-          {templates.map((t) => (
+          {stylesFor(cv).map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
@@ -84,20 +84,26 @@ function toggle<T>(set: Set<T>, key: T) {
 }
 const date = (timestamp: number) =>
   new Date(timestamp).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
+import { settings, languages } from './preferences'
 export function ApplicationDialog({
-  cv,
+  cv: initial,
+  fromHome = false,
   docs,
   close,
   commit,
   archive,
 }: {
   cv: CV
+  fromHome?: boolean
   docs: CV[]
   close: () => void
-  commit: (docs: CV[], id: string, message: string) => Promise<void>
-  archive: () => Promise<void>
+  commit: (docs: CV[], id: string, message: string, review?: boolean) => Promise<void>
+  archive?: () => Promise<void>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [cv, setCV] = useState(initial)
+  const [tailor, setTailor] = useState(false)
+  const [promote, setPromote] = useState(fromHome)
   const app = cv.application
   const source = app ? docs.find((d) => d.id === app.sourceId) : cv
   const [mode, setMode] = useState<'job' | 'sync' | 'freeze'>('job')
@@ -105,7 +111,7 @@ export function ApplicationDialog({
   const [job, setJob] = useState<Job>(() => ({
     company: app?.company ?? '',
     position: app?.position ?? cv.profile.role,
-    language: app?.language ?? 'Türkçe',
+    language: app?.language ?? languages[settings().language].name,
     posting: app?.posting ?? '',
   }))
   const [keep, setKeep] = useState(true)
@@ -117,10 +123,17 @@ export function ApplicationDialog({
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [visible, setVisible] = useState(false)
-  const preview = useMemo(() => ({ ...cv, sections: included(sections, excluded) }), [cv, sections, excluded])
-  const { results, ranked } = useMemo(() => matchPosting(preview, job.posting), [preview, job.posting])
-  const rankChanged = ranked.some((s, i) =>
-    s.entries.some((e, j) => e.id !== preview.sections[i].entries[j].id),
+  const base = useMemo(() => ({ ...cv, sections: included(sections, excluded) }), [cv, sections, excluded])
+  const { results, ranked } = useMemo(() => matchPosting(base, job.posting), [base, job.posting])
+  const preview = useMemo(
+    () => (promote && job.posting.trim() ? { ...base, sections: ranked } : base),
+    [base, promote, ranked, job.posting],
+  )
+  const review = !!job.posting.trim() && tailor && (!!app || selected.size === 1)
+  const rankChanged = ranked.some(
+    (s, i) =>
+      s.text !== preview.sections[i].text ||
+      s.entries.some((e, j) => e.id !== preview.sections[i].entries[j].id),
   )
   const related = useMemo(
     () =>
@@ -153,7 +166,7 @@ export function ApplicationDialog({
     }
   }
   function finish() {
-    if (mode === 'freeze') return run(archive)
+    if (mode === 'freeze' && archive) return run(archive)
     if (mode === 'sync' && source) {
       const next = docs.map((d) => {
         const row = related.find((r) => r.d === d)
@@ -163,9 +176,9 @@ export function ApplicationDialog({
       })
       return run(() => commit(next, cv.id, 'Seçilen değişiklikler uygulandı.'))
     }
-    if (!job.company.trim() || !job.position.trim() || !job.language.trim()) {
+    if ((!job.posting.trim() && (!job.company.trim() || !job.position.trim())) || !job.language.trim()) {
       setRecords(false)
-      setError('Şirket, pozisyon ve hedef dil bilgilerini doldurun.')
+      setError('İlan metnini yapıştırın veya şirket ve pozisyon girin. Hedef dil seçili olmalı.')
       return
     }
     const clean = {
@@ -181,13 +194,19 @@ export function ApplicationDialog({
           docs.map((d) => (d.id === cv.id ? next : d)),
           cv.id,
           'Başvuru bilgileri kaydedildi.',
+          review,
         ),
       )
     }
     const variants = [...selected].map((t) => application(cv, preview, clean, t, keep, selected.size > 1))
     if (variants.length)
       return run(() =>
-        commit([...docs, ...variants], variants[0].id, variants.length + ' başvuru kopyası oluşturuldu.'),
+        commit(
+          [...docs, ...variants],
+          variants[0].id,
+          variants.length + ' başvuru kopyası oluşturuldu.',
+          review,
+        ),
       )
   }
   function changeJob(name: keyof Job, value: string) {
@@ -224,21 +243,23 @@ export function ApplicationDialog({
       <header>
         <h2>
           <Briefcase weight="duotone" />
-          {app ? 'Başvuru ayrıntıları' : 'Başvuru hazırla'}
+          {fromHome ? 'İlana özel CV' : app ? 'Başvuru ayrıntıları' : 'Başvuru hazırla'}
         </h2>
-        <nav>
-          <button aria-pressed={mode === 'job'} onClick={() => tab('job')}>
-            {app ? 'Başvuru' : 'Yeni kopya'}
-          </button>
-          <button aria-pressed={mode === 'sync'} onClick={() => tab('sync')}>
-            Güncellemeler{changed.length ? ' · ' + changed.length : ''}
-          </button>
-          {app && (
-            <button aria-pressed={mode === 'freeze'} onClick={() => tab('freeze')}>
-              Gönderildi
+        {!fromHome && (
+          <nav>
+            <button aria-pressed={mode === 'job'} onClick={() => tab('job')}>
+              {app ? 'Başvuru' : 'Yeni kopya'}
             </button>
-          )}
-        </nav>
+            <button aria-pressed={mode === 'sync'} onClick={() => tab('sync')}>
+              Güncellemeler{changed.length ? ' · ' + changed.length : ''}
+            </button>
+            {app && (
+              <button aria-pressed={mode === 'freeze'} onClick={() => tab('freeze')}>
+                Gönderildi
+              </button>
+            )}
+          </nav>
+        )}
         <button className="icon" onClick={exit} disabled={busy} aria-label="Kapat">
           <X />
         </button>
@@ -246,14 +267,41 @@ export function ApplicationDialog({
       {mode === 'job' ? (
         <div className="app-body">
           <aside>
-            <div className="app-subtabs">
-              <button aria-pressed={!records} onClick={() => setRecords(false)}>
-                İlan
-              </button>
-              <button aria-pressed={records} onClick={() => setRecords(true)}>
-                Kayıtlar
-              </button>
-            </div>
+            {fromHome && (
+              <label>
+                Ana CV
+                <select
+                  value={cv.id}
+                  onChange={(e) => {
+                    const next = docs.find((d) => d.id === e.target.value)!
+                    setCV(next)
+                    setSections(next.sections)
+                    exclude(new Set())
+                    select(new Set([next.template]))
+                    setRecords(false)
+                    if (job.position === cv.profile.role) changeJob('position', next.profile.role)
+                  }}
+                >
+                  {docs
+                    .filter((d) => !d.application)
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.title || 'İsimsiz CV'}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {!fromHome && (
+              <div className="app-subtabs">
+                <button aria-pressed={!records} onClick={() => setRecords(false)}>
+                  İlan
+                </button>
+                <button aria-pressed={records} onClick={() => setRecords(true)}>
+                  Kayıtlar
+                </button>
+              </div>
+            )}
             {records ? (
               <>
                 <small>
@@ -312,9 +360,48 @@ export function ApplicationDialog({
             ) : (
               <>
                 <label>
+                  İlan metni
+                  <textarea
+                    rows={5}
+                    maxLength={4800}
+                    placeholder="İlandaki gereksinimleri buraya yapıştırın."
+                    value={job.posting}
+                    onChange={(e) => changeJob('posting', e.target.value)}
+                  />
+                </label>
+                {job.posting.trim() && (
+                  <>
+                    {fromHome && (
+                      <label className="job-option">
+                        <input
+                          type="checkbox"
+                          checked={promote}
+                          onChange={(e) => setPromote(e.target.checked)}
+                        />
+                        İlgili deneyimleri öne al
+                      </label>
+                    )}
+                    {window.forma?.chat && (app || selected.size === 1) && (
+                      <label className="job-option">
+                        <input
+                          type="checkbox"
+                          checked={tailor}
+                          onChange={(e) => setTailor(e.target.checked)}
+                        />
+                        ChatGPT ile metni de uyarla
+                      </label>
+                    )}
+                    <small>
+                      {review
+                        ? 'Sonraki adımda talimatı inceleyin. CV ve ilan yalnızca Gönder ile paylaşılır.'
+                        : 'Eşleştirme bu cihazda yapılır. Ana CV korunur.'}
+                    </small>
+                  </>
+                )}
+                <label>
                   Şirket
                   <input
-                    placeholder="Şirket adı"
+                    placeholder={job.posting.trim() ? 'İsteğe bağlı' : 'Şirket adı'}
                     maxLength={80}
                     value={job.company}
                     onChange={(e) => changeJob('company', e.target.value)}
@@ -342,27 +429,13 @@ export function ApplicationDialog({
                     <option key={v}>{v}</option>
                   ))}
                 </datalist>
-                <label>
-                  İlan metni
-                  <textarea
-                    rows={4}
-                    maxLength={4800}
-                    placeholder="İlandaki gereksinimleri buraya yapıştırın."
-                    value={job.posting}
-                    onChange={(e) => changeJob('posting', e.target.value)}
-                  />
-                </label>
-                <small>
-                  Hedef dil ve ilan yerel olarak saklanır. Kopyada ChatGPT’yi açıp “İlana göre öneri hazırla”
-                  ile talimatı inceleyebilirsiniz.
-                </small>
                 {results.length > 0 && (
                   <section className="app-evidence">
                     <h3>CV’deki karşılıklar</h3>
                     <small>
                       Yerel kelime eşleşmeleri. Deneyim süresini ve yeterliliği kendiniz kontrol edin.
                     </small>
-                    {rankChanged && (
+                    {rankChanged && !fromHome && (
                       <button
                         className="link"
                         onClick={() => {
@@ -372,6 +445,7 @@ export function ApplicationDialog({
                               return rankedGroup
                                 ? {
                                     ...s,
+                                    text: rankedGroup.text,
                                     entries: [
                                       ...rankedGroup.entries,
                                       ...s.entries.filter((e) => excluded.has(e.id)),
@@ -406,8 +480,21 @@ export function ApplicationDialog({
             )}
           </aside>
           <div className="app-right">
-            {visible && <Compare cv={preview} keep={keep} />}
-            {!app ? (
+            {visible &&
+              (fromHome ? (
+                <div className="app-compare job-single">
+                  <Example
+                    cv={preview}
+                    side="Şablon"
+                    template={[...selected][0]}
+                    setTemplate={(t) => select(new Set([t]))}
+                    keep={keep}
+                  />
+                </div>
+              ) : (
+                <Compare cv={preview} keep={keep} />
+              ))}
+            {fromHome ? null : !app ? (
               <section className="app-options">
                 <div className="row between">
                   <b>Oluşturulacak şablonlar · {selected.size}</b>
@@ -417,7 +504,7 @@ export function ApplicationDialog({
                   </label>
                 </div>
                 <div className="app-chips">
-                  {templates.map((t) => (
+                  {stylesFor(cv).map((t) => (
                     <button
                       key={t.id}
                       aria-pressed={selected.has(t.id)}
@@ -505,6 +592,7 @@ export function ApplicationDialog({
           className="primary"
           disabled={
             busy ||
+            (fromHome && !job.posting.trim()) ||
             (mode === 'job' && !selected.size) ||
             (mode === 'sync' && !keys.size) ||
             (mode === 'freeze' && !confirm)
@@ -518,9 +606,15 @@ export function ApplicationDialog({
               ? 'Seçilenleri güncelle'
               : mode === 'freeze'
                 ? 'PDF’yi sabitle'
-                : app
-                  ? 'Başvuruyu kaydet'
-                  : selected.size + ' kopya oluştur'}
+                : review
+                  ? app
+                    ? 'Kaydet ve talimatı incele'
+                    : 'Kopya oluştur ve talimatı incele'
+                  : app
+                    ? 'Başvuruyu kaydet'
+                    : fromHome
+                      ? 'Başvuru kopyası oluştur'
+                      : selected.size + ' kopya oluştur'}
         </button>
       </footer>
     </dialog>

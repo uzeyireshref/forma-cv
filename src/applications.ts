@@ -1,6 +1,6 @@
 import {
   colorOf,
-  templates,
+  styleOf,
   uid,
   type CV,
   type Job,
@@ -18,6 +18,16 @@ export const detached = ({ application, ...doc }: CV): CV => ({
 })
 
 export function design(cv: CV, template: Template, keep: boolean): CV {
+  if (!keep && cv.layout?.id === template)
+    return {
+      ...cv,
+      template,
+      color: '',
+      font: cv.layout.font,
+      photo: true,
+      density: cv.layout.density,
+      compact: cv.layout.compact,
+    }
   if (!keep) return { ...cv, template, color: '', font: 0, photo: true }
   return { ...cv, template, color: template === cv.template ? cv.color : colorOf(cv) }
 }
@@ -31,12 +41,16 @@ export function application(
   multiple = false,
 ): CV {
   if (source.application) throw Error('Bağımsız bir ana CV seçin.')
-  const suffix = multiple ? ' · ' + templates.find((t) => t.id === template)!.name : ''
+  const suffix = multiple ? ' · ' + styleOf({ ...doc, template }).name : ''
   return {
     ...structuredClone(design(doc, template, keep)),
     id: uid(),
     updated: Date.now(),
-    title: (job.company + ' · ' + job.position).slice(0, 85 - suffix.length) + suffix,
+    title:
+      ([job.company, job.position].filter(Boolean).join(' · ') || 'İlana özel CV').slice(
+        0,
+        85 - suffix.length,
+      ) + suffix,
     application: {
       ...job,
       sourceId: source.id,
@@ -79,6 +93,7 @@ export function matchPosting(cv: CV, posting: string) {
       )
   }
   const scores = new Map<string, number>()
+  const keywords = new Set<string>()
   const results: Match[] = []
   const rows = posting
     .split(/[\n;•,]+|[.!?]\s+/)
@@ -89,6 +104,7 @@ export function matchPosting(cv: CV, posting: string) {
       ...new Set(words(requirement).filter((t) => t.length > 1 && !stop.has(t) && !/^\d+$/.test(t))),
     ]
     if (!tokens.length) continue
+    for (const token of tokens) keywords.add(token)
     let best = 0,
       evidence: string | undefined
     const missing = new Set(tokens)
@@ -110,6 +126,15 @@ export function matchPosting(cv: CV, posting: string) {
   }
   const ranked = cv.sections.map((section) => ({
     ...section,
+    text:
+      section.id === 'skills' && keywords.size
+        ? section.text
+            .split('\n')
+            .map((line) => ({ line, score: words(line).filter((w) => keywords.has(w)).length }))
+            .sort((a, b) => b.score - a.score)
+            .map((item) => item.line)
+            .join('\n')
+        : section.text,
     entries: [...section.entries].sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0)),
   }))
   return { results, ranked }
@@ -117,9 +142,7 @@ export function matchPosting(cv: CV, posting: string) {
 export function applicationPrompt(job: Job) {
   return [
     'Bu CV’yi ' +
-      job.company +
-      ' için ' +
-      job.position +
+      ([job.company, job.position].filter(Boolean).join(' · ') || 'aşağıdaki iş ilanı') +
       ' başvurusuna uyarla. Hedef dil: ' +
       job.language +
       '.',

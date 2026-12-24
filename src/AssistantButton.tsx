@@ -4,7 +4,7 @@ import { Sparkle } from '@phosphor-icons/react/dist/csr/Sparkle'
 import type { Source } from './Assistant'
 import './assistant.css'
 
-const AssistantDialog = lazy(() => import('./Assistant'))
+export const AssistantDialog = lazy(() => import('./Assistant'))
 
 export function Assistant(props: Source) {
   const [open, setOpen] = useState(false)

@@ -1,6 +1,15 @@
 import { blank, entry, section, templates, uid, type CV, type Template, type Section } from './model'
 
-export type Row = { text: string; x: number; y: number; size: number; width: number; bold?: boolean }
+export type Row = {
+  text: string
+  x: number
+  y: number
+  size: number
+  width: number
+  bold?: boolean
+  color?: string
+  serif?: boolean
+}
 export type SourcePage = {
   rows: Row[]
   width: number
@@ -8,6 +17,7 @@ export type SourcePage = {
   photo?: string
   ocr?: boolean
   warning?: string
+  features?: import('./detectLayout').Features
 }
 const groups: Record<string, string[]> = {
   contact: [
@@ -189,7 +199,7 @@ const normalize = (s: string) =>
 const headings = new Map(
   Object.entries(groups).flatMap(([id, words]) => words.map((w) => [normalize(w), id] as const)),
 )
-function heading(text: string) {
+export function heading(text: string) {
   if (text.length > 52 || /[\d@./]/.test(text)) return
   return headings.get(normalize(text))
 }
@@ -242,9 +252,24 @@ function rowsOf(page: SourcePage) {
   }
   return rows
 }
-function columns(page: SourcePage) {
+export function columns(page: SourcePage) {
   const rows = rowsOf(page)
   const titles = rows.filter((r) => heading(r.text))
+  // A solid side rail also separates columns when only one heading is recognized.
+  const rail = page.features?.rail
+  if (rail && titles.length) {
+    const boundary = (page.width * (rail.side === 'left' ? rail.width : 100 - rail.width)) / 100
+    const start = Math.min(...titles.map((r) => r.y)) - 2
+    const body = rows.filter((r) => r.y >= start)
+    const left = body.filter((r) => r.x < boundary),
+      right = body.filter((r) => r.x >= boundary)
+    if (
+      left.length &&
+      right.length &&
+      left.filter((r) => r.x + r.width > boundary + 8).length < Math.max(1, body.length * 0.12)
+    )
+      return [rows.filter((r) => r.y < start), left, right]
+  }
   if (titles.length < 2) return [rows]
   const left = Math.min(...titles.map((r) => r.x))
   const right = Math.min(...titles.filter((h) => h.x > left + 0.18 * page.width).map((r) => r.x))
@@ -261,7 +286,7 @@ function columns(page: SourcePage) {
     body.filter((r) => r.x >= boundary),
   ]
 }
-const identity = (rows: Row[], height: number) =>
+export const identity = (rows: Row[], height: number) =>
   rows
     .filter(
       (r) =>
@@ -418,7 +443,7 @@ function positions(rows: Row[], s: Section) {
   }
 }
 export function parseCV(pages: SourcePage[], title: string) {
-  const cv = blank(),
+  const cv = blank('tr'),
     p = cv.profile
   cv.title = title
   if (!pages.length) return cv
@@ -449,6 +474,7 @@ export function parseCV(pages: SourcePage[], title: string) {
     /^(work experience|experience|education|skills|languages|personal projects)$/i.test(r.text),
   )
   const az = first.some((r) => /^(təhsil|bacarıqlar|iş təcrübəsi|dil bilikləri)$/iu.test(r.text))
+  cv.language = english ? 'en' : az ? 'az' : 'tr'
   const labels = english
     ? ['Summary', 'Experience', 'Education', 'Skills', 'Languages', 'Certifications']
     : az

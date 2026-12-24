@@ -603,3 +603,24 @@ dialog.assistant {
     min-height: 100px;
   }
 }
+.creation-guide {
+  align-self: center;
+  margin: auto;
+  max-width: 355px;
+  text-align: center;
+  padding: 30px;
+  color: #53636e;
+  line-height: 1.6;
+}
+.creation-guide svg {
+  color: var(--accent);
+}
+.creation-guide h3 {
+  margin: 12px 0 7px;
+  color: #263641;
+  font-size: 18px;
+}
+.ai-paper:has(.creation-guide) {
+  display: grid;
+  place-items: center;
+}

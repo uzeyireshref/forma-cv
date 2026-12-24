@@ -6,7 +6,7 @@ Windows x64 üzerinde çalışan Türkçe CV editörü. On şablon, yerel taslak
 
 ## Ana sayfa
 
-Windows 0.5.0-preview.8 her açılışta ana sayfayı gösterir. Yan yana kurulumda `release/Forma CV 0.5 Onizleme 8/Forma CV.exe` dosyasını açın. Önceki 0.5 önizlemeleriyle aynı profili kullanır. Sürüm değiştirirken önce açık önizlemeyi kapatın.
+Windows 0.5.0-preview.9 her açılışta ana sayfayı gösterir. Yan yana kurulumda `release/Forma CV 0.5 Onizleme 9/Forma CV.exe` dosyasını açın. Önceki 0.5 önizlemeleriyle aynı profili kullanır. Sürüm değiştirirken önce açık önizlemeyi kapatın.
 
 - **Boş CV oluştur** yeni bir taslak açar. **Örnek CV aç** kurgusal bir profille deneme taslağı oluşturur. Ana sayfaya veya [galeriye](media/ana-sablonlar.png) bakmak arşive kayıt eklemez.
 - **Şablon seç** ile on tasarımı fotoğraf ve sütun sayısına göre filtreleyin. Bir şablona tıklayın. [Önizleme](media/sablondan-olustur.png) örnek bilgiler gösterir. **CV bilgileri → Boş başla** ile oluşturulan belgeye örnek bilgiler taşınmaz.
@@ -15,6 +15,29 @@ Windows 0.5.0-preview.8 her açılışta ana sayfayı gösterir. Yan yana kurulu
 - [Son çalışmalar](media/son-calismalar.png) son seçilen CV’yi ve en son güncellenen diğer iki belgeyi gösterir. Editörde **Forma CV** logosuna tıklayarak ana sayfaya dönün. Kaydetme başarısız olursa önce uyarıyı giderin.
 - **CV’lerim** altında ana CV’ler, başvurular ve gönderilen kayıtlar filtrelenebilir. Buradan kopya oluşturabilir, düzenlenebilir taslaklara yeni ad verebilir ve silmeyi onaylayabilirsiniz. Son belge silindiğinde arşiv boş kalır.
 - **Yıldızlılar** sık kullanılan CV ve şablonları bir arada tutar. Yıldızlar yalnızca bu cihazda saklanır. Arama belge adı, kişi, unvan, şirket, başvuru dili ve şablon bilgilerini tarar.
+
+## Yeni bir CV hazırlama
+
+[Sohbetle CV oluşturma](media/sohbetle-cv.png) · [İlana özel CV](media/ilana-ozel.png) · [PDF’den şablon çıkarma](media/pdf-sablon-cikar.png) · [Ayarlar](media/ayarlar.png)
+
+**AI ile CV oluştur** seçeneğinde ChatGPT hesabınızla giriş yapın ve CV dilini seçin. İsterseniz “Bana tek tek sorular sorarak başla” yazın. Önceki mesajların paylaşımını kapattıysanız bilgileri tek mesajda verin. Taslak hazır olduğunda deneyimleri, tarihleri ve iletişim bilgilerini kontrol edin. Seçili önerileri **CV’yi oluştur** ile editöre aktarın. Fotoğrafınızı editörden ekleyebilirsiniz.
+
+**İlana özel CV** en az bir ana CV kaydettiğinizde son çalışmaların yanında görünür. Ana CV’yi seçip ilanı yapıştırın. Kelime eşleşmeleriyle deneyim ve beceriler cihazda sıralanır. Bu işlem yeterlilik değerlendirmesi yapmaz. Taslağı farklı bir şablonda da oluşturabilirsiniz. **ChatGPT ile metni de uyarla** seçeneği talimatı incelemeniz için açar. Bilgileri yalnız **Gönder** ile paylaşırsınız. Başvuru ayrı bir kopyadır.
+
+### PDF’den şablon çıkarma
+
+1. Ana sayfadaki **PDF’den şablon çıkar** seçeneğini kullanın veya PDF’yi pencereye bırakın. Birden çok CV varsa **PDF metni ve sayfalar** bölümünde ayrımları kontrol edin.
+2. **Orijinali göster** ile kaynak sayfaya bakın. **Taslağa dön** ile sütunları, renkleri, başlıkları, aralıkları ve fotoğraf yerini ayarlayın. **Bilgileri kontrol et** sekmesinde yanlış okunan alanları düzeltin.
+3. **Tasarımı Şablonlar’a ekle** işaretliyken **Taslağı oluştur** seçeneği CV’yi ve tekrar kullanılabilir tasarımı ayrı saklar. Şablon adı görünür olacağından kişisel bilgi içermeyen bir ad seçin. Şablonda kişinin metni, fotoğrafı veya PDF dosyası bulunmaz.
+4. Taslakta yazılara tıklayarak düzenleyin. **Sırala** ile bölümleri taşıyın. **Tasarım → PDF tasarımı** altında ayarları değiştirip yeni bir şablon kaydedebilirsiniz. **Şablonlar** bölümünden kayıtlı tasarımı boş veya başka bir CV’nin bilgileriyle açabilirsiniz. Şablonu önizlemedeki çöp kutusuyla silmek mevcut taslakları etkilemez.
+
+Her CV’nin ilk sayfası düzen için örnek alınır. İçerik sayfalara yeniden akar. Özel yazı tipleri, çizimler, taranmış belgeler ve karmaşık sütunlar farklı görünebilir. Kaynak görünüm üzerinde küçük düzeltmeler için **PDF düzenle** seçeneğini kullanın.
+
+### Ayarlar
+
+**Ayarlar** bölümünde Türkçe, İngilizce veya Azerbaycanca yeni belge dili, uygulama rengi, açılış ölçeği ve kayıt sıklığı seçilir. Arayüz Türkçedir. Aynı bölümde ChatGPT hesabınızı değiştirebilir, oturumu kapatabilir, yerel sohbet geçmişi, sürüm kaydı ve önceki mesajların paylaşımı için varsayılanları yönetebilirsiniz. Belgeye özel tercihler önceliklidir.
+
+### Kısayollar
 
 | Ana sayfa kısayolu | İşlem |
 | --- | --- |

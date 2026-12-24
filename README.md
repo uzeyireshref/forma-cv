@@ -8,13 +8,20 @@ Forma CV is a Windows desktop app for building résumés, editing existing PDFs,
 
 ## Start with a draft or a PDF
 
+[Guided creation](docs/media/sohbetle-cv.png) · [Job-specific draft](docs/media/ilana-ozel.png) · [PDF layout extraction](docs/media/pdf-sablon-cikar.png) · [Settings](docs/media/ayarlar.png)
+
 | Task | Where to start |
 | --- | --- |
 | Create a résumé | Choose **Boş CV oluştur** to start with a blank document, or **Örnek CV aç** to explore a fictional example. |
+| Start a conversation | In **AI ile CV oluştur**, choose a résumé language and describe your experience or ask ChatGPT to interview you. Review each proposed change before creating the document. |
+| Reuse a PDF design | Choose **PDF’den şablon çıkar** to analyze columns, type sizes, colors, and portrait placement locally. Adjust the reconstruction, compare it with the original, and optionally save just the layout to the gallery. |
 | Try another layout | Open **Şablonlar**, filter by photo or column count, and choose a saved CV under **CV bilgileri**. Preview each page before creating an independent copy. |
 | Correct an existing PDF | Drop a PDF onto the home screen and choose **PDF düzenle**. Edit text, move supported objects, and save a separate copy. |
 | Turn a PDF into new drafts | Choose **Şablona aktar**, review the extracted fields, and select one or more templates. You can also split a file containing several résumés. |
-| Prepare a job application | Open **Başvuru** from a CV, create a tailored draft, and archive the PDF you sent. |
+| Prepare a job application | Choose **İlana özel CV** beside your recent work. Paste a posting to prioritize matching experience and skills in a separate copy. Optional ChatGPT suggestions require a separate send and review step. |
+| Set defaults | Open **Ayarlar** to manage the language of new documents, workspace colors, zoom, autosave frequency, and ChatGPT account and history preferences. |
+
+PDF design extraction uses the first page of each résumé to build a reflowable layout. Review scans and complex designs carefully. Exact font faces, illustrations and unusual arrangements may differ. Saved layouts are independent of the source document and contain no profile, photo, or PDF.
 
 Click text on the A4 preview to edit it in place. Reorder sections and experience entries by dragging or using the keyboard. **PDF kontrolü** lets you check links, page breaks, and extracted text before export.
 
@@ -39,7 +46,7 @@ The first command downloads the dependencies. The second builds and opens the de
 npm.cmd run package:preview -- --side-by-side
 ```
 
-For preview 8, open `release/Forma CV 0.5 Onizleme 8/Forma CV.exe`. All 0.5 previews share one profile, so close the previous preview before opening another. To move the app, copy the entire application folder. Drafts stay in the Windows user profile.
+For preview 9, open `release/Forma CV 0.5 Onizleme 9/Forma CV.exe`. All 0.5 previews share one profile, so close the previous preview before opening another. To move the app, copy the entire application folder. Drafts stay in the Windows user profile.
 
 ## Local data and optional integrations
 

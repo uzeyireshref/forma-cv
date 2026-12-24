@@ -111,6 +111,8 @@ test('evidence, ranking, preferences and privacy', () => {
   assert.equal(results[0].evidence, 'Yetenekler')
   assert.deepEqual(results[1].missing, ['kubernetes'])
   assert.equal(ranked[1].entries[0].org, 'Sepet Teknoloji')
+  assert.match(ranked.find((s) => s.id === 'skills').text, /^Figma/)
+  assert.doesNotMatch(main.sections.find((s) => s.id === 'skills').text, /^Figma/)
   assert.equal(main.sections[1].entries[0].org, 'Pusula Finans')
   const cv = make(main)
   assert.equal(design(cv, 'mira', true).color, main.color)

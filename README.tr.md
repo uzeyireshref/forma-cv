@@ -2,6 +2,8 @@
 
 [English](README.md) · Türkçe
 
+[Sohbetle CV oluşturma, ilana uyarlama, PDF’den şablon çıkarma ve ayarlar](docs/KULLANIM.md#yeni-bir-cv-hazırlama)
+
 Forma CV, Windows için Türkçe bir özgeçmiş editörüdür. Bilgilerinizi bir kez girerek **10 farklı şablonda** CV hazırlayabilir, mevcut bir PDF’de tek bir satırı düzeltebilir veya aynı içeriği yeni bir tasarıma aktarabilirsiniz.
 
 Örneğin aynı PDF’den fotoğraflı bir **Atlas** ve tek sütunlu, fotoğrafsız bir **Yalın** oluşturabilirsiniz. İki taslak ayrı kaydedilir. Bir başvuru için düzenlediğiniz metin diğerini etkilemez.

@@ -50,7 +50,7 @@ export default function PdfEditor({
 }: {
   file: File
   fromHome: boolean
-  importMode: boolean
+  importMode: boolean | 'extract'
   close: () => void
   logo: ReactNode
   create: (variants: CV[], stay: boolean) => Promise<void>
@@ -352,7 +352,9 @@ export default function PdfEditor({
                 <StackSimple weight="fill" />
                 Şablona aktar
               </button>
-              <small>{view.count} sayfayı analiz et ve aynı bilgilerle farklı CV’ler oluştur.</small>
+              <button className="link" disabled={busy} onClick={() => setTransfer('extract')}>
+                PDF’den şablon çıkar
+              </button>
             </div>
           )}
           {busy && (
@@ -633,6 +635,7 @@ export default function PdfEditor({
       </main>
       {transfer && current && view && (
         <ImportDialog
+          extract={transfer === 'extract'}
           bytes={current.bytes}
           view={view}
           page={n}

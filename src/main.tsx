@@ -38,7 +38,8 @@ import { choices, columnLabel, reorder, type Place } from './order'
 import { InlineEditor, changeField, fieldValue, locateField, revealField, type Field } from './InlineEditor'
 import { Paper, WIDTH, HEIGHT } from './Paper'
 import { Editor, Design, Folder } from './Panels'
-import { Assistant } from './AssistantButton'
+import { settings, initialZoom } from './preferences'
+import { Assistant, AssistantDialog } from './AssistantButton'
 import { eraseCV, recordUndo, type ChangeRef } from './memory'
 const PdfEditor = lazy(() => import('./PdfEditor'))
 const PrintReview = lazy(() => import('./PrintReview'))
@@ -46,7 +47,8 @@ const PrintReview = lazy(() => import('./PrintReview'))
 function App({ initial }: { initial: Library }) {
   const [home, setHome] = useState<HomePage | undefined>('home')
   const [placeholder] = useState(blank)
-  const [transfer, setTransfer] = useState(false)
+  const [transfer, setTransfer] = useState<boolean | 'extract'>(false)
+  const [jobReview, reviewJob] = useState(false)
   const [library, setLibrary] = useState(initial)
   const { docs, id } = library
   const cv = docs.find((x) => x.id === id) ?? placeholder
@@ -73,7 +75,7 @@ function App({ initial }: { initial: Library }) {
     [busy, setBusy] = useState(false)
   const [count, setCount] = useState(1),
     [bad, setBad] = useState(false),
-    [zoom, setZoom] = useState<number | 'width'>(0),
+    [zoom, setZoom] = useState<number | 'width'>(initialZoom),
     [wide, setWide] = useState(1),
     [fit, setFit] = useState(0.65)
   const [pdf, setPdf] = useState<File>()
@@ -139,7 +141,10 @@ function App({ initial }: { initial: Library }) {
   }, [pdf, tab, home])
   function choose(doc: CV) {
     setHome(undefined)
-    if (home && doc === cv) return
+    if (home && doc === cv) {
+      setZoom(initialZoom())
+      return
+    }
     setInline(undefined)
     lastExport.current = undefined
     setSorting(false)
@@ -147,7 +152,7 @@ function App({ initial }: { initial: Library }) {
     setUndo([])
     setRedo([])
     setFolder(false)
-    setZoom(0)
+    setZoom(initialZoom())
     pick('person')
     area.current?.scrollTo(0, 0)
   }
@@ -277,12 +282,17 @@ function App({ initial }: { initial: Library }) {
       setInline(undefined)
       setSorting(false)
       lastExport.current = undefined
-      setZoom(0)
+      setZoom(initialZoom())
       pick('person')
       area.current?.scrollTo(0, 0)
     }
+    setHome(undefined)
     setApplications(false)
     notify(message)
+  }
+  async function saveJob(next: CV[], active: string, message: string, review = false) {
+    await saveApplications(next, active, message)
+    reviewJob(review)
   }
   async function checked() {
     if (!area.current || active.current !== cv) throw Error('CV değişti. Yeniden kontrol edin.')
@@ -367,7 +377,7 @@ function App({ initial }: { initial: Library }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  async function openPdf(file: File, importMode = false) {
+  async function openPdf(file: File, importMode: boolean | 'extract' = false) {
     if (busy || !(await drafts.flush())) return
     setSorting(false)
     setTransfer(importMode)
@@ -403,7 +413,7 @@ function App({ initial }: { initial: Library }) {
             setLibrary(next)
             setUndo([])
             setRedo([])
-            setZoom(0)
+            setZoom(initialZoom())
             setTab('edit')
             setOpen('person')
             setFolder(false)
@@ -424,6 +434,7 @@ function App({ initial }: { initial: Library }) {
         logo={logo}
         docs={docs}
         current={id}
+        saveJob={saveJob}
         choose={choose}
         remove={remove}
         rename={(doc, title) => {
@@ -691,12 +702,29 @@ function App({ initial }: { initial: Library }) {
           />
         </Suspense>
       )}
+      {jobReview && !sent && (
+        <Suspense fallback={null}>
+          <AssistantDialog
+            doc={{
+              mode: 'cv',
+              cv,
+              intent: 'job',
+              apply: update,
+              restore: (value) => {
+                reviewJob(false)
+                choose(detached(value))
+              },
+            }}
+            dismiss={() => reviewJob(false)}
+          />
+        </Suspense>
+      )}
       {applications && (
         <ApplicationDialog
           cv={cv}
           docs={docs}
           close={() => setApplications(false)}
-          commit={saveApplications}
+          commit={saveJob}
           archive={archive}
         />
       )}
@@ -713,6 +741,7 @@ function App({ initial }: { initial: Library }) {
     </>
   )
 }
+document.documentElement.dataset.theme = settings().theme
 const root = createRoot(document.getElementById('root')!)
 async function start() {
   root.render(<div className="loading">Taslaklar açılıyor…</div>)

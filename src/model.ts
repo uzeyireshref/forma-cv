@@ -1,3 +1,4 @@
+import { languages, settings } from './preferences'
 export const templates = [
   { id: 'atlas', name: 'Atlas', description: 'Modern · Fotoğraflı', color: '#214956' },
   { id: 'pure', name: 'Yalın', description: 'Tek sütun · ATS', color: '#282e39' },
@@ -10,9 +11,50 @@ export const templates = [
   { id: 'peak', name: 'Zirve', description: 'Monokrom · İki sütun', color: '#1e2125' },
   { id: 'focus', name: 'Odak', description: 'Yönetici · Fotoğrafsız', color: '#214777' },
 ] as const
-export type Template = (typeof templates)[number]['id']
+export type PDFStyleId = `pdf-${string}` | `dual-${string}`
+export type Template = (typeof templates)[number]['id'] | PDFStyleId
+export type Layout = {
+  id: PDFStyleId
+  name: string
+  side: 'left' | 'right' | 'none'
+  width: number
+  fill: string
+  banner: string
+  color: string
+  body: number
+  heading: number
+  nameSize: number
+  margin: number
+  top: number
+  centered: boolean
+  full: boolean
+  upper: boolean
+  rule: boolean
+  contactSide: boolean
+  contactHeading: boolean
+  leading: number
+  portrait: 'left' | 'right' | 'side'
+  portraitSize: number
+  round: boolean
+  font: number
+  density: number
+  compact: boolean
+  assignments: Record<string, Column>
+  order: string[]
+}
+export type Style = { id: Template; name: string; color: string; description: string; layout?: Layout }
+export function layoutStyle(layout: Layout): Style {
+  return { id: layout.id, name: layout.name, color: layout.color, description: 'PDF’den oluşturuldu', layout }
+}
+export const styleOf = (cv: CV) =>
+  cv.layout && cv.template === cv.layout.id
+    ? layoutStyle(cv.layout)
+    : (templates.find((t) => t.id === cv.template) ?? templates[0])
+export const stylesFor = (cv: CV): readonly Style[] =>
+  cv.layout ? [layoutStyle(cv.layout), ...templates] : templates
 export type Column = 'main' | 'side'
-export const twoColumns = (template: Template) => ['atlas', 'sage', 'studio', 'peak'].includes(template)
+export const twoColumns = (template: Template) =>
+  template.startsWith('dual-') || ['atlas', 'sage', 'studio', 'peak'].includes(template)
 export const fonts = [
   'Şablon varsayılanı',
   'DM Sans Variable',
@@ -48,12 +90,14 @@ export type Application = Job & {
   sentAt?: number
 }
 export type CV = {
+  language?: keyof typeof languages
   application?: Application
   id: string
   title: string
   profile: Profile
   sections: Section[]
   template: Template
+  layout?: Layout
   sectionColumns?: Partial<Record<Template, Record<string, Column>>>
   color: string
   font: number
@@ -69,10 +113,12 @@ export function entry(title = '', org = '', date = '', text = ''): Entry {
 export function section(id: string, title: string, kind: Section['kind'] = 'jobs', text = ''): Section {
   return { id, title, kind, entries: [], text }
 }
-export function blank(): CV {
+export function blank(language = settings().language): CV {
+  const titles = languages[language].titles
   return {
     id: uid(),
     title: 'Yeni özgeçmiş',
+    language,
     updated: Date.now(),
     template: 'atlas',
     color: '',
@@ -91,17 +137,17 @@ export function blank(): CV {
       photo: '',
     },
     sections: [
-      section('about', 'Hakkımda', 'summary'),
-      section('jobs', 'İş deneyimi'),
-      section('school', 'Eğitim'),
-      section('skills', 'Yetenekler', 'list'),
-      section('lang', 'Diller', 'list'),
-      section('cert', 'Sertifikalar'),
+      section('about', titles[0], 'summary'),
+      section('jobs', titles[1]),
+      section('school', titles[2]),
+      section('skills', titles[3], 'list'),
+      section('lang', titles[4], 'list'),
+      section('cert', titles[5]),
     ],
   }
 }
 export function sample() {
-  const cv = blank()
+  const cv = blank('tr')
   cv.title = 'Deniz Aydın - Özgeçmiş'
   cv.profile = {
     first: 'Deniz',
@@ -148,7 +194,9 @@ export function sample() {
 }
 export function columnOf(cv: CV, section: string): Column {
   if (!twoColumns(cv.template)) return 'main'
-  const custom = cv.sectionColumns?.[cv.template]?.[section]
+  const custom =
+    cv.sectionColumns?.[cv.template]?.[section] ??
+    (cv.template === cv.layout?.id ? cv.layout.assignments[section] : undefined)
   if (custom === 'main' || custom === 'side') return custom
   return ['lang', 'skills', 'cert'].includes(section) || (cv.template === 'peak' && section === 'school')
     ? 'side'
@@ -156,7 +204,7 @@ export function columnOf(cv: CV, section: string): Column {
 }
 export const entryVisible = (e: Entry) => [e.title, e.org, e.text, e.date].some((t) => t.trim())
 export const hasContent = (s: Section) => s.text.trim() || s.entries.some(entryVisible)
-export const colorOf = (cv: CV) => cv.color || templates.find((t) => t.id === cv.template)!.color
+export const colorOf = (cv: CV) => cv.color || styleOf(cv).color
 export const photoFree = (id: Template) => ['pure', 'classic', 'peak', 'focus'].includes(id)
 export function filePhoto(file: File) {
   return new Promise<string>((resolve, reject) => {

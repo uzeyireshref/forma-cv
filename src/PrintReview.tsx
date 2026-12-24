@@ -8,7 +8,7 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { Paper } from './Paper'
 import { fieldValue, changeField } from './InlineEditor'
-import { templates, type CV } from './model'
+import { styleOf, type CV } from './model'
 import type { Address, Proof } from './preflight'
 import { checkOutput, runWorker } from './printCheck'
 import './printReview.css'
@@ -79,7 +79,7 @@ export default function PrintReview({ proof, busy, close, save, go, apply }: Pro
   const blocked = active.report.findings.filter((f) => f.block).length
   const n = Math.max(report.text.length, after?.report.text.length ?? 0)
   const current = Math.min(index, n - 1)
-  const template = (c: CV) => templates.find((t) => t.id === c.template)!.name
+  const template = (c: CV) => styleOf(c).name
   const waiting = !!trial && !after && !message
   const editing = !!trial || !!short
   const canTighten = !cv.compact && !trial?.compact

@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   memo,
   useMemo,
   useCallback,
@@ -8,6 +10,13 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { GearSix } from '@phosphor-icons/react/dist/csr/GearSix'
+import { Sparkle } from '@phosphor-icons/react/dist/csr/Sparkle'
+import { Briefcase } from '@phosphor-icons/react/dist/csr/Briefcase'
+import './settings.css'
+import { ApplicationDialog } from './ApplicationDialog'
+import { AssistantDialog } from './AssistantButton'
+import { eraseCV } from './memory'
 import { House } from '@phosphor-icons/react/dist/csr/House'
 import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import { SquaresFour } from '@phosphor-icons/react/dist/csr/SquaresFour'
@@ -28,13 +37,26 @@ import { Eye } from '@phosphor-icons/react/dist/csr/Eye'
 import { NotePencil } from '@phosphor-icons/react/dist/csr/NotePencil'
 import { Swap } from '@phosphor-icons/react/dist/csr/Swap'
 import { ArrowUpRight } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
-import { blank, sample, filePhoto, templates, photoFree, twoColumns, type Template, type CV } from './model'
+import {
+  blank,
+  sample,
+  filePhoto,
+  templates,
+  photoFree,
+  twoColumns,
+  styleOf,
+  layoutStyle,
+  type Style,
+  type Template,
+  type CV,
+} from './model'
 import { detached, design } from './applications'
 import { Thumb, Paper, WIDTH, HEIGHT } from './Paper'
 import { Modal } from './Panels'
 import type { SaveStatus } from './drafts'
 import './home.css'
 
+const SettingsDialog = lazy(() => import('./SettingsDialog').then((m) => ({ default: m.SettingsDialog })))
 const pages = { home: 'Ana sayfa', library: 'CV’lerim', templates: 'Şablonlar', stars: 'Yıldızlılar' }
 export type HomePage = keyof typeof pages
 type Props = {
@@ -46,12 +68,14 @@ type Props = {
   choose: (cv: CV) => void
   remove: (id: string) => void
   rename: (doc: CV, title: string) => void
-  openPdf: (file: File, transfer: boolean) => Promise<void>
+  saveJob: (docs: CV[], id: string, message: string, review?: boolean) => Promise<void>
+  openPdf: (file: File, transfer: boolean | 'extract') => Promise<void>
   status: SaveStatus
   retry: () => void
   notice: string
 }
-type Style = (typeof templates)[number]
+import { availableLayouts, removeLayout } from './layoutLibrary'
+import { withLayout } from './layout'
 const filters = ['Tümü', 'Fotoğraflı', 'Fotoğrafsız', 'Tek sütun', 'İki sütun']
 const featured: Template[] = ['atlas', 'mira', 'pure', 'navy', 'sage']
 const starKey = 'forma.home.stars.v1'
@@ -165,7 +189,10 @@ function StylePicker({
   const name = (doc ? title(doc).slice(0, 82 - style.name.length) + ' · ' : 'Yeni CV · ') + style.name
   function start() {
     const copy = doc ? detached(doc) : blank()
-    choose({ ...design(copy, style.id, false), title: (customName?.trim() || name).slice(0, 85) })
+    choose({
+      ...(style.layout ? withLayout(copy, style.layout) : design(copy, style.id, false)),
+      title: (customName?.trim() || name).slice(0, 85),
+    })
   }
   return (
     <Modal title="Şablon önizlemesi" close={close} large>
@@ -175,9 +202,13 @@ function StylePicker({
             <ArrowLeft />
           </button>
           {doc ? (
-            <DocumentPreview key={doc.id + style.id} doc={doc} id={style.id} />
+            <DocumentPreview
+              key={doc.id + style.id}
+              doc={style.layout ? withLayout(doc, style.layout) : doc}
+              id={style.id}
+            />
           ) : (
-            <Preview id={style.id} source={example} />
+            <Preview id={style.id} source={style.layout ? withLayout(example, style.layout) : example} />
           )}
           <button className="icon" aria-label="Sonraki şablon" onClick={() => next(1)}>
             <ArrowRight />
@@ -203,7 +234,7 @@ function StylePicker({
           </div>
           <label>
             CV bilgileri
-            <select value={selected} onChange={(e) => select(e.target.value)}>
+            <select aria-label="CV bilgileri" value={selected} onChange={(e) => select(e.target.value)}>
               <option value="">Boş başla</option>
               {docs.length > 0 && (
                 <optgroup label="Mevcut CV’den kopyala">
@@ -247,11 +278,18 @@ export function Home({
   remove,
   rename,
   openPdf,
+  saveJob,
   status,
   retry,
   notice,
 }: Props) {
+  const [preferences, showPreferences] = useState(false)
+  const [creator, startCreator] = useState<CV>()
+  const approved = useRef<CV | undefined>(undefined)
+  const [job, showJob] = useState(false)
   const [example] = useState(sample)
+  const [saved, refresh] = useState(availableLayouts)
+  const catalogStyles = useMemo<Style[]>(() => [...saved.map(layoutStyle), ...templates], [saved])
   const [stars, setStars] = useState(() =>
     readStars().filter((key) => key.startsWith('template/') || docs.some((doc) => doc.id === key)),
   )
@@ -268,7 +306,7 @@ export function Home({
   const input = useRef<HTMLInputElement>(null),
     file = useRef<HTMLInputElement>(null),
     content = useRef<HTMLElement>(null)
-  const transfer = useRef(false)
+  const transfer = useRef<boolean | 'extract'>(false)
   const term = fold(query)
   const searching = !!term
   const home = page === 'home' && !searching
@@ -276,6 +314,8 @@ export function Home({
   const catalog = page === 'templates' && !searching
   const starred = page === 'stars' && !searching
   const ordered = [...docs].sort((a, b) => b.updated - a.updated)
+  const master =
+    ordered.find((d) => !d.application && d.id === current) || ordered.find((d) => !d.application)
   const recent = [
     ...ordered.filter((d) => d.id === current),
     ...ordered.filter((d) => d.id !== current),
@@ -296,20 +336,20 @@ export function Home({
           d.application?.position,
           d.application?.company,
           d.application?.language,
-          templates.find((t) => t.id === d.template)?.name,
+          styleOf(d).name,
         ].join(' '),
       ).includes(term)
     )
   })
-  const styles = home
+  const styles: Style[] = home
     ? featured.map((id) => templates.find((t) => t.id === id)!)
-    : templates.filter((s) => {
+    : catalogStyles.filter((s) => {
         if (starred) return stars.includes('template/' + s.id)
         if (catalog && filter !== filters[0] && !tags(s.id).includes(filter)) return false
         return !term || fold([s.name, s.description, ...tags(s.id)].join(' ')).includes(term)
       })
   const list = home ? recent : matches
-  const carousel = catalog ? styles : templates
+  const carousel = catalog ? styles : catalogStyles
   function go(to: HomePage) {
     search('')
     setFilter(filters[0])
@@ -318,11 +358,11 @@ export function Home({
     navigate(to)
     content.current?.scrollTo(0, 0)
   }
-  function fileDialog(importMode: boolean) {
+  function fileDialog(importMode: boolean | 'extract') {
     transfer.current = importMode
     file.current?.click()
   }
-  function load(file: File, importMode?: boolean) {
+  function load(file: File, importMode?: boolean | 'extract') {
     if (!/\.pdf$/i.test(file.name) || file.size > 35000000 || !file.size) {
       setError('35 MB veya daha küçük, içi boş olmayan bir PDF dosyası seçin.')
       return
@@ -458,6 +498,10 @@ export function Home({
           ))}
         </nav>
         <div className="rail-bottom">
+          <button onClick={() => showPreferences(true)}>
+            <GearSix />
+            Ayarlar
+          </button>
           <button onClick={demo}>
             <NotePencil />
             Örnek CV aç
@@ -546,7 +590,11 @@ export function Home({
                   <Preview source={example} id="atlas" />
                 </div>
                 <h2>Yeni CV oluştur</h2>
-                <p>Boş bir sayfayla başla veya bir şablon seç.</p>
+                <p>
+                  {window.forma?.chat
+                    ? 'Kendin yaz veya sohbet ederek başla.'
+                    : 'Boş bir sayfayla başla veya bir şablon seç.'}
+                </p>
                 <div className="row wrap">
                   <button className="primary" onClick={() => choose(blank())}>
                     <Plus weight="bold" />
@@ -557,6 +605,18 @@ export function Home({
                     <ArrowRight />
                   </button>
                 </div>
+                {window.forma?.chat && (
+                  <button
+                    className="link home-ai"
+                    onClick={() => {
+                      approved.current = undefined
+                      startCreator({ ...blank(), title: 'AI ile CV' })
+                    }}
+                  >
+                    <Sparkle weight="fill" />
+                    AI ile CV oluştur
+                  </button>
+                )}
               </div>
               <div className="home-pdf">
                 <div className="pdf-heading">
@@ -576,26 +636,49 @@ export function Home({
                   Şablona aktar
                   <ArrowUpRight className="end" />
                 </button>
+                <button onClick={() => fileDialog('extract')}>
+                  <SquaresFour />
+                  PDF’den şablon çıkar
+                  <ArrowUpRight className="end" />
+                </button>
               </div>
             </section>
           )}
           {library && segment(['Tümü', 'Ana CV’ler', 'Başvurular', 'Gönderilenler'], scope, setScope)}
-          {catalog && segment(filters, filter, setFilter)}
+          {catalog && (
+            <>
+              {segment(filters, filter, setFilter)}
+              <div className="home-heading layout-add">
+                <button className="link" onClick={() => fileDialog('extract')}>
+                  <FilePdf />
+                  PDF’den şablon çıkar
+                </button>
+              </div>
+            </>
+          )}
           {!catalog && list.length > 0 && (
             <section className="home-recent">
-              {!library && (
+              {(!library || master) && (
                 <div className="home-heading">
                   <h2>{home ? 'Son çalışmalar' : 'CV’ler'}</h2>
-                  {home && (
-                    <button className="link" onClick={() => go('library')}>
-                      Tüm CV’ler <ArrowRight />
-                    </button>
-                  )}
+                  <div className="row">
+                    {(home || library) && master && (
+                      <button className="link" onClick={() => showJob(true)}>
+                        <Briefcase />
+                        İlana özel CV
+                      </button>
+                    )}
+                    {home && (
+                      <button className="link" onClick={() => go('library')}>
+                        Tüm CV’ler <ArrowRight />
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               <div className="home-docs">
                 {list.map((doc) => {
-                  const style = templates.find((t) => t.id === doc.template)
+                  const style = styleOf(doc)
                   const name = title(doc)
                   return (
                     <div className="home-doc" key={doc.id}>
@@ -678,7 +761,10 @@ export function Home({
                       onClick={() => select(style)}
                     >
                       <div className="style-tile" style={{ backgroundColor: style.color + '11' }}>
-                        <Preview source={example} id={style.id} />
+                        <Preview
+                          source={style.layout ? withLayout(example, style.layout) : example}
+                          id={style.id}
+                        />
                         <span>
                           <Eye />
                           İncele
@@ -716,6 +802,40 @@ export function Home({
           PDF dosyanı buraya bırak
         </div>
       )}
+      {preferences && (
+        <Suspense fallback={null}>
+          <SettingsDialog close={() => showPreferences(false)} />
+        </Suspense>
+      )}
+      {job && master && (
+        <ApplicationDialog fromHome cv={master} docs={docs} commit={saveJob} close={() => showJob(false)} />
+      )}
+      {creator && (
+        <Suspense fallback={<div className="toast">Asistan açılıyor…</div>}>
+          <AssistantDialog
+            doc={{
+              mode: 'cv',
+              intent: 'create',
+              cv: creator,
+              restore: (value) => choose(detached(value)),
+              apply: (value) => {
+                const name = [value.profile.first, value.profile.last].filter(Boolean).join(' ')
+                approved.current = {
+                  ...value,
+                  updated: Date.now(),
+                  title: (name || value.profile.role || 'AI ile CV').slice(0, 85),
+                }
+              },
+            }}
+            dismiss={(conversation) => {
+              startCreator(undefined)
+              if (approved.current) choose(approved.current)
+              else if (conversation) choose({ ...creator, title: 'Sohbet taslağı' })
+              else void eraseCV(creator.id).catch(() => setError('Sohbet temizlenemedi.'))
+            }}
+          />
+        </Suspense>
+      )}
       {dropped && (
         <Modal title="PDF ile çalış" close={() => setDropped(undefined)}>
           <p className="home-filename">{dropped.name}</p>
@@ -732,6 +852,12 @@ export function Home({
                 Şablona aktar<small>Bilgileri incele ve yeni taslaklar oluştur.</small>
               </span>
             </button>
+            <button onClick={() => load(dropped, 'extract')}>
+              <SquaresFour />
+              <span>
+                PDF’den şablon çıkar<small>Sayfa düzenini tanı ve düzenlenebilir bir taslak oluştur.</small>
+              </span>
+            </button>
           </div>
         </Modal>
       )}
@@ -742,9 +868,41 @@ export function Home({
           docs={ordered}
           choose={choose}
           close={() => select(undefined)}
-          star={star('template/' + selected.id, selected.name)}
+          star={
+            <div className="row">
+              {' '}
+              {selected.layout && (
+                <button
+                  type="button"
+                  className="icon"
+                  title="Şablonu sil"
+                  onClick={() => {
+                    if (
+                      !selected.layout ||
+                      !confirm('Şablon silinsin mi? Bu tasarımla oluşturduğunuz CV’ler korunur.')
+                    )
+                      return
+                    try {
+                      removeLayout(selected.layout.id)
+                      refresh(availableLayouts())
+                      select(undefined)
+                    } catch {
+                      setError('Şablon silinemedi.')
+                    }
+                  }}
+                >
+                  <Trash />
+                </button>
+              )}
+              {star('template/' + selected.id, selected.name)}
+            </div>
+          }
           next={(delta) =>
-            select(carousel[(carousel.indexOf(selected) + delta + carousel.length) % carousel.length])
+            select(
+              carousel[
+                (carousel.findIndex((s) => s.id === selected.id) + delta + carousel.length) % carousel.length
+              ],
+            )
           }
         />
       )}
