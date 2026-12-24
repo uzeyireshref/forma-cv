@@ -2,11 +2,11 @@
 
 Windows x64 üzerinde çalışan Türkçe CV editörü. On şablon, yerel taslaklar, PDF düzenleyicisi ve isteğe bağlı ChatGPT bağlantısı içerir.
 
-[Kurulum](../README.md) · [Ana sayfa](media/ana-sayfa.png) · [Editör görünümü](media/editor.png) · [Şablonlar](media/sablonlar.png) · [Örnek PDF kataloğu](media/Forma-CV-Katalog.pdf)
+[Kurulum](../README.tr.md#kurulum) · [Ana sayfa](media/ana-sayfa.png) · [Editör görünümü](media/editor.png) · [Şablonlar](media/sablonlar.png) · [Örnek PDF kataloğu](media/Forma-CV-Katalog.pdf)
 
 ## Ana sayfa
 
-Windows 0.5.0-preview.9 her açılışta ana sayfayı gösterir. Yan yana kurulumda `release/Forma CV 0.5 Onizleme 9/Forma CV.exe` dosyasını açın. Önceki 0.5 önizlemeleriyle aynı profili kullanır. Sürüm değiştirirken önce açık önizlemeyi kapatın.
+[Windows kurulum dosyasını](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Setup.exe) çalıştırın veya [taşınabilir sürümü](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Portable.exe) doğrudan açın. Her açılışta ana sayfa gelir. **Ayarlar** bölümünde sürüm numarasını ve güncelleme durumunu görebilirsiniz. Kurulu sürüm yeni paketi arka planda indirip doğrular. **Yeniden başlat ve güncelle** seçeneğiyle kurulumu başlatın. Taşınabilir sürümde **Yeni sürümü indir** seçeneğine basın, eski sürümü kapatıp yeni dosyayı açın. Taslaklar Windows kullanıcı profilinde kalır. Önizleme ayrı bir profil kullanır.
 
 - **Boş CV oluştur** yeni bir taslak açar. **Örnek CV aç** kurgusal bir profille deneme taslağı oluşturur. Ana sayfaya veya [galeriye](media/ana-sablonlar.png) bakmak arşive kayıt eklemez.
 - **Şablon seç** ile on tasarımı fotoğraf ve sütun sayısına göre filtreleyin. Bir şablona tıklayın. [Önizleme](media/sablondan-olustur.png) örnek bilgiler gösterir. **CV bilgileri → Boş başla** ile oluşturulan belgeye örnek bilgiler taşınmaz.
@@ -48,7 +48,7 @@ Her CV’nin ilk sayfası düzen için örnek alınır. İçerik sayfalara yenid
 
 ## İlk kullanım
 
-1. [Kurulum adımlarını](../README.md) tamamlayıp uygulamayı başlatın. Windows paketini oluşturduysanız `release/Forma CV 0.4/Forma CV.exe` dosyasını açın. Başka bir bilgisayara taşımak için tüm Forma CV 0.4 klasörünü birlikte kopyalayın. PDF aktarımı, elle düzenleme ve PDF oluşturma çevrimdışı çalışır. ChatGPT için internet bağlantısı ve hesap gerekir.
+1. [Kurulum adımlarını](../README.tr.md#kurulum) tamamlayıp uygulamayı başlatın. PDF aktarımı, elle düzenleme ve PDF oluşturma çevrimdışı çalışır. ChatGPT için internet bağlantısı ve uygun bir hesap gerekir.
 2. Ana sayfada kendi CV’niz için **Boş CV oluştur** seçeneğini kullanın. Üstteki belge adına tıklayarak taslağı adlandırın.
 3. Fotoğraf, ad, unvan ve iletişim bilgilerini girin. Taslağın A4 önizlemesindeki yazıya tıklayarak alanı yerinde düzenleyin. Tek satırda Enter, açıklamalarda Ctrl+Enter düzenlemeyi bitirir. Esc vazgeçer, Tab görünür sıradaki alana geçer. Alanın dışına tıklayarak da bitirebilirsiniz. Uzun açıklamalar kaynak metnin tamamıyla açılır. Yeni ya da boş alanları sol panelden ekleyin. Mevcut PDF dosyalarında ayrı PDF düzenleyicisi kullanılır.
 4. **Bölüm ekle** ile proje, yayın, gönüllülük gibi kendi alanlarınızı açın. **Kayıt ekle** ile yeni deneyim girin. Her açıklama satırı iş deneyiminde bir maddeye dönüşür. Sol paneldeki oklarla aynı sütunda sıralayabilir veya A4 önizlemesinde [Sırala](#sıralama) düğmesini kullanabilirsiniz.
@@ -245,7 +245,7 @@ npm.cmd start
 ```
 
 - `npm.cmd run dev` yerel web önizlemesini açar. Web'de tarayıcı baskısı ve dosya indirme kullanılır. Sunucu, hesap ve eşitleme eklenmedi.
-- `npm.cmd run package` Windows klasörünü oluşturur. Paketleme öncesinde çalışan Forma CV örneğini kapatın. Hazır klasör kurucu içermez ve uygulama adına ayrıca kod imzalama yapılmamıştır.
+- `npm.cmd run package` Windows uygulama klasörünü, `npm.cmd run dist:win` kurulum ve taşınabilir sürüm dosyalarını üretir. [Sürüm hazırlama kılavuzu](RELEASING.md)
 - `npm.cmd test` TypeScript, üretim derlemesi, yerel OAuth akış testleri ve ayrı profille Electron testlerini çalıştırır. Paketli sürüm için `node tests/desktop.mjs --packaged` ve `node tests/ai.mjs --packaged` kullanın. `node --test tests/chatgpt.test.mjs` hesap ve yanıt işleme testlerini ayrı çalıştırır. Otomatik testler gerçek kullanıcı oturumu veya plan hakkı kullanmaz.
 - `python -m pip install --target tmp/python pypdf pypdfium2 Pillow` ve ardından `python tests/verify.py` ile test PDF'lerini kontrol edin. Deneme verileri `tmp/pdfs` altına, on şablonun karşılaştırma kataloğu ve Atlas örneği `output/pdf` altına yazılır.
 

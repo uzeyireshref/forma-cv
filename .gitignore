@@ -12,6 +12,7 @@ output/
 *.bin
 *.pem
 *.key
+*.dpapi
 .npmrc
 __pycache__/
 .venv/

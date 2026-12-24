@@ -10,7 +10,7 @@ await mkdir('tmp/pdfs', { recursive: true })
 const data = await mkdtemp(resolve('tmp', 'transfer-user-'))
 const packaged = process.argv.includes('--packaged')
 const app = await electron.launch({
-  executablePath: packaged ? resolve('release/Forma CV 0.4/Forma CV.exe') : require('electron'),
+  executablePath: packaged ? resolve('release/windows/win-unpacked/Forma CV.exe') : require('electron'),
   args: [...(packaged ? [] : ['.']), '--forma-test', '--user-data-dir=' + data],
   timeout: 45000,
 })

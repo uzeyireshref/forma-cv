@@ -73,6 +73,20 @@ dialog:has(.settings-panel) {
 .settings-panel [role='switch'] {
   flex: none;
 }
+.update-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 11px;
+}
+.update-panel button {
+  justify-self: start;
+}
+.settings-panel:has(.update-panel .primary) .update-panel {
+  order: -1;
+}
 :root[data-theme='blue'] .home-rail {
   background: #182e4b;
 }

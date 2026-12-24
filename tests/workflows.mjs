@@ -9,9 +9,10 @@ await mkdir('tmp/pdfs', { recursive: true })
 await mkdir('output', { recursive: true })
 const data = await mkdtemp(resolve('tmp', 'workflow-check-'))
 import { previewDir } from '../scripts/preview.mjs'
-const packaged = process.argv.includes('--preview')
+const release = process.argv.includes('--packaged')
+const packaged = release || process.argv.includes('--preview')
 const app = await electron.launch({
-  executablePath: packaged ? resolve('release', previewDir, 'Forma CV.exe') : require('electron'),
+  executablePath: packaged ? resolve('release', release ? 'windows/win-unpacked' : previewDir, 'Forma CV.exe') : require('electron'),
   args: [
     ...(packaged ? [] : ['.']),
     '--forma-test',

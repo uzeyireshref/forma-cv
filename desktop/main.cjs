@@ -14,11 +14,17 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { writeFile, stat } = require('node:fs/promises')
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'forma', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  {
+    scheme: 'forma',
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
+  },
 ])
 const origin = 'forma://editor/'
 const preview = require('../package.json').preview === true
 app.setName(preview ? 'Forma CV Onizleme' : 'Forma CV')
+const distribution =
+  app.isPackaged && process.platform === 'win32' && require('../package.json').distribution === 'windows'
+if (distribution) app.setAppUserModelId('com.formacv.desktop')
 if (preview) {
   const profile = path.join(app.getPath('userData'), 'editor-preview')
   require('node:fs').mkdirSync(profile, { recursive: true })
@@ -83,7 +89,10 @@ app.whenReady().then(async () => {
     try {
       return { value: await chat.action(action, args) }
     } catch (error) {
-      return { error: publicError(error), workspaceDenied: isWorkspaceDenial(error) }
+      return {
+        error: publicError(error),
+        workspaceDenied: isWorkspaceDenial(error),
+      }
     }
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -101,6 +110,28 @@ app.whenReady().then(async () => {
   })
   const editorFrame = (event) =>
     event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.startsWith(origin)
+  let updates
+  if (distribution) {
+    updates = require('./updates.cjs').createUpdates({
+      updater: require('electron-updater').autoUpdater,
+      version: app.getVersion(),
+      key: require('./update-key.json'),
+      isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+      open: (url) => shell.openExternal(url),
+      canRestart: () => !draftPending && !waiting && !win.isDestroyed(),
+      notify: (state) => {
+        if (!win.isDestroyed()) win.webContents.send('forma-update-state', state)
+      },
+    })
+    if (!process.argv.includes('--forma-test')) {
+      setTimeout(updates.check, 12000).unref()
+      setInterval(updates.check, 6 * 60 * 60 * 1000).unref()
+    }
+  }
+  ipcMain.handle('forma-update', (event, action) => {
+    if (!editorFrame(event)) throw Error('403')
+    return updates?.action(action)
+  })
   ipcMain.on('draft-pending', (event, pending) => {
     if (editorFrame(event)) draftPending = pending === true
   })
@@ -140,7 +171,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('save-pdf', async (event, title, bytes, source) => {
     if (event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(origin))
       throw Error('403')
-    if (!(bytes instanceof Uint8Array) || Buffer.from(bytes.subarray(0,5)).toString() !== '%PDF-')
+    if (!(bytes instanceof Uint8Array) || Buffer.from(bytes.subarray(0, 5)).toString() !== '%PDF-')
       throw Error('Kaydedilecek PDF bulunamadı.')
     const filename =
       String(title)
@@ -166,8 +197,7 @@ app.whenReady().then(async () => {
         throw Error('Kaynak PDF korunuyor. Lütfen farklı bir dosya adı seçin.')
       }
     }
-    if (!/\.pdf$/i.test(filePath))
-      throw Error('PDF kaydedilemedi')
+    if (!/\.pdf$/i.test(filePath)) throw Error('PDF kaydedilemedi')
     await writeFile(filePath, bytes)
     return true
   })

@@ -15,7 +15,8 @@ exports.recognize = async (input) => {
   let worker
   try {
     const { mkdir, copyFile } = require('node:fs/promises')
-    let langPath = join(__dirname, '..', 'ocr')
+    const bundled = __dirname.endsWith(join('app.asar', 'desktop'))
+    let langPath = bundled ? join(process.resourcesPath, 'ocr') : join(__dirname, '..', 'ocr')
     if (!existsSync(langPath)) {
       langPath = join(__dirname, '..', 'tmp', 'ocr')
       await mkdir(langPath, { recursive: true })
@@ -28,6 +29,18 @@ exports.recognize = async (input) => {
       }
     }
     worker = await createWorker(languages.join('+'), 1, {
+      ...(bundled && {
+        workerPath: join(
+          process.resourcesPath,
+          'app.asar.unpacked',
+          'node_modules',
+          'tesseract.js',
+          'src',
+          'worker-script',
+          'node',
+          'index.js',
+        ),
+      }),
       langPath,
       cacheMethod: 'none',
       gzip: true,
@@ -39,7 +52,13 @@ exports.recognize = async (input) => {
       for (const para of block.paragraphs)
         for (const line of para.lines) {
           const { x0, x1, y0, y1 } = line.bbox
-          rows.push({ text: line.text.trim(), x: x0, y: y1, width: x1 - x0, size: y1 - y0 })
+          rows.push({
+            text: line.text.trim(),
+            x: x0,
+            y: y1,
+            width: x1 - x0,
+            size: y1 - y0,
+          })
         }
     return rows
   } finally {

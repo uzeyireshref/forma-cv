@@ -1,7 +1,7 @@
 {
   "name": "forma-cv",
   "productName": "Forma CV",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "main": "desktop/main.cjs",
@@ -9,9 +9,11 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test --test-concurrency=1 tests/chatgpt.test.mjs tests/changes.test.mjs tests/projects.test.mjs tests/import.test.mjs tests/order.test.mjs tests/applications.test.mjs tests/preflight.test.mjs tests/layout.test.mjs && node tests/drafts.mjs && node tests/sort.mjs && node tests/desktop.mjs && node tests/pdf-objects.mjs && node tests/pdf-move.mjs && node tests/pdf-selection.mjs && node tests/pdf-graphics.mjs && node tests/roundtrip.mjs && node tests/ai.mjs && node tests/memory.mjs && node tests/import.mjs && node tests/applications.mjs && node tests/preflight.mjs && node tests/home.mjs && node tests/workflows.mjs",
-    "package": "npm run build && node scripts/package.mjs",
-    "package:preview": "npm run build -- --outDir tmp/preview-dist && node scripts/package.mjs --preview"
+    "test": "npm run build && node --test --test-concurrency=1 tests/chatgpt.test.mjs tests/changes.test.mjs tests/projects.test.mjs tests/import.test.mjs tests/order.test.mjs tests/applications.test.mjs tests/preflight.test.mjs tests/layout.test.mjs tests/updates.test.mjs && node tests/drafts.mjs && node tests/sort.mjs && node tests/desktop.mjs && node tests/pdf-objects.mjs && node tests/pdf-move.mjs && node tests/pdf-selection.mjs && node tests/pdf-graphics.mjs && node tests/roundtrip.mjs && node tests/ai.mjs && node tests/memory.mjs && node tests/import.mjs && node tests/applications.mjs && node tests/preflight.mjs && node tests/home.mjs && node tests/workflows.mjs",
+    "package": "npm run build && electron-builder --win dir --x64 --publish never --config electron-builder.cjs",
+    "package:preview": "npm run build -- --outDir tmp/preview-dist && node scripts/package.mjs --preview",
+    "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never --config electron-builder.cjs",
+    "release:sign": "node scripts/sign-release.cjs"
   },
   "devDependencies": {
     "@embedpdf/pdfium": "^2.15.1",
@@ -20,10 +22,15 @@
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@fontsource/noto-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
+    "@tesseract.js-data/aze": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/tur": "1.0.0",
     "@types/emscripten": "^1.41.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "electron": "^45.8.2",
+    "electron-builder": "26.18.0",
+    "js-yaml": "4.3.3",
     "pdf-lib": "^1.17.1",
     "playwright-core": "^1.66.1",
     "prettier": "3.10.3",
@@ -33,10 +40,11 @@
     "vite": "^7.3.8"
   },
   "dependencies": {
-    "@tesseract.js-data/aze": "1.0.0",
-    "@tesseract.js-data/eng": "1.0.0",
-    "@tesseract.js-data/tur": "1.0.0",
+    "electron-updater": "6.8.11",
     "jose": "6.3.1",
     "tesseract.js": "7.0.0"
-  }
+  },
+  "description": "Create, edit and tailor résumés and PDFs on Windows.",
+  "author": "Forma CV",
+  "repository": "https://github.com/uzeyireshref/forma-cv"
 }

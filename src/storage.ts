@@ -157,9 +157,18 @@ export async function write(previous: Library | undefined, next: Library, archiv
   await done
   return removed
 }
+export type UpdateState = {
+  version: string
+  isPortable: boolean
+  latest?: string
+  status: 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'portable' | 'installing' | 'error'
+}
+
 declare global {
   interface Window {
     forma?: {
+      update: (action: 'status' | 'check' | 'apply') => Promise<UpdateState | undefined>
+      onUpdate: (callback: (state: UpdateState) => void) => () => void
       onCloseRequest: (callback: () => Promise<void>) => () => void
       pending: (value: boolean) => void
       renderPDF: () => Promise<Uint8Array>

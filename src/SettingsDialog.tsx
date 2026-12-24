@@ -100,7 +100,48 @@ function AccountSettings() {
     </section>
   )
 }
-export function SettingsDialog({ close }: { close: () => void }) {
+function UpdatePanel({ update }: { update: import('./storage').UpdateState }) {
+  const { version, status, isPortable, latest } = update
+  const text = {
+    idle: 'Yeni sürümler otomatik olarak denetlenir.',
+    checking: 'Güncellemeler denetleniyor…',
+    downloading: 'Forma CV ' + latest + ' indiriliyor ve doğrulanıyor…',
+    current: 'En güncel sürümü kullanıyorsunuz.',
+    error: 'Güncelleme tamamlanamadı. Bağlantınızı kontrol edip tekrar deneyin.',
+    ready: 'Forma CV ' + latest + ' hazır. Uygulama yeniden başlatılacak.',
+    portable: 'Forma CV ' + latest + ' hazır. Yeni dosyayı indirip bu sürümü kapattıktan sonra açın.',
+    installing: 'Güncelleme yükleniyor…',
+  }
+  const apply = status === 'ready' || status === 'portable'
+  return (
+    <section className="update-panel">
+      <h3>
+        Forma CV {version}
+        {isPortable && ' · Taşınabilir'}
+      </h3>
+      <small role="status">{text[status]}</small>
+      <button
+        className={apply ? 'primary' : 'outline'}
+        disabled={['checking', 'downloading', 'installing'].includes(status)}
+        onClick={() => void window.forma?.update(apply ? 'apply' : 'check')}
+      >
+        {status === 'ready'
+          ? 'Yeniden başlat ve güncelle'
+          : status === 'portable'
+            ? 'Yeni sürümü indir'
+            : 'Güncellemeleri denetle'}
+      </button>
+    </section>
+  )
+}
+
+export function SettingsDialog({
+  close,
+  update,
+}: {
+  close: () => void
+  update?: import('./storage').UpdateState
+}) {
   const [config, set] = useState(settings)
   const [error, fail] = useState(false)
   function change(patch: Partial<Settings>) {
@@ -199,6 +240,7 @@ export function SettingsDialog({ close }: { close: () => void }) {
             </>
           )}
         </section>
+        {update && <UpdatePanel update={update} />}
         {error && <p role="alert">Ayarlar kaydedilemedi. Cihazdaki boş alanı kontrol edin.</p>}
         <div className="row between">
           <small>{!error && 'Tercihler otomatik kaydedilir.'}</small>

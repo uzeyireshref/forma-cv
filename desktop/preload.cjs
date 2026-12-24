@@ -11,6 +11,12 @@ contextBridge.exposeInMainWorld('forma', {
     ipcRenderer.on('draft-close', close)
     return () => ipcRenderer.removeListener('draft-close', close)
   },
+  update: (action) => ipcRenderer.invoke('forma-update', action),
+  onUpdate: (callback) => {
+    const listener = (_event, state) => callback(state)
+    ipcRenderer.on('forma-update-state', listener)
+    return () => ipcRenderer.removeListener('forma-update-state', listener)
+  },
   pending: (value) => ipcRenderer.send('draft-pending', value),
   renderPDF: () => ipcRenderer.invoke('render-pdf'),
   ocr: (png) => ipcRenderer.invoke('forma-ocr', png),

@@ -3,10 +3,9 @@ import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const electron = dirname(require('electron'))
-const preview = process.argv.includes('--preview')
-const dist = preview ? 'tmp/preview-dist' : 'dist'
+const dist = 'tmp/preview-dist'
 import { previewVersion, previewDir } from './preview.mjs'
-const out = preview ? 'release/' + previewDir : 'release/Forma CV 0.4',
+const out = 'release/' + previewDir,
   app = join(out, 'resources/app')
 await mkdir(app, { recursive: true })
 await cp(electron, out, {
@@ -29,10 +28,8 @@ for (const name of await readdir(assets)) {
   )
     await unlink(join(assets, name))
 }
-const { name, productName, version, main } = JSON.parse(await readFile('package.json', 'utf8'))
-const manifest = preview
-  ? { name, productName: 'Forma CV Onizleme', version: previewVersion, main, preview: true }
-  : { name, productName, version, main }
+const { name, main } = JSON.parse(await readFile('package.json', 'utf8'))
+const manifest = { name, productName: 'Forma CV Onizleme', version: previewVersion, main, preview: true }
 await writeFile(join(app, 'package.json'), JSON.stringify(manifest, null, 2))
 const notices = join(out, 'licenses')
 await mkdir(notices, { recursive: true })

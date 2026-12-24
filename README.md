@@ -2,6 +2,10 @@
 
 Forma CV is a Windows desktop app for building résumés, editing existing PDFs, and creating tailored versions for different job applications. It includes 10 templates, a Turkish interface, and local text recognition for Turkish, Azerbaijani, and English.
 
+[![Download for Windows](docs/media/download-windows.svg)](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Setup.exe)
+
+Windows x64 · [Portable EXE](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Portable.exe) · [Release notes and checksums](https://github.com/uzeyireshref/forma-cv/releases/latest)
+
 [Quick start](#quick-start) · [Template catalog (PDF)](docs/media/Forma-CV-Katalog.pdf) · [Türkçe](README.tr.md) · [Kullanım kılavuzu](docs/KULLANIM.md)
 
 ![Forma CV home screen with options to create a résumé, open a PDF, and browse templates](docs/media/ana-sayfa.png)
@@ -29,24 +33,15 @@ Click text on the A4 preview to edit it in place. Reorder sections and experienc
 
 ## Quick start
 
-Use Windows x64 with Node.js and npm. The project has been tested with Node.js 22.12 and npm 11.
+1. [Download Forma-CV-Setup.exe](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Setup.exe) and run it. The installer adds desktop and Start menu shortcuts for your Windows account. No Node.js, npm, or GitHub account is required.
+2. Choose **Boş CV oluştur** for a blank résumé, **Şablon seç** for a template, or **PDF aç** for an existing PDF. Editing, OCR, and PDF export work offline.
+3. The installed app checks GitHub for releases and downloads verified updates in the background. Choose **Ayarlar → Yeniden başlat ve güncelle** when you are ready.
 
-Clone this repository or select **Code → Download ZIP** and extract it. Open PowerShell in the directory containing `package.json` and run these commands.
+**Prefer to skip installation?** Run [Forma-CV-Portable.exe](https://github.com/uzeyireshref/forma-cv/releases/latest/download/Forma-CV-Portable.exe). In **Ayarlar**, download a newer portable file when one is available. Both editions store drafts in the Windows user profile. Copying the EXE does not transfer documents or sessions.
 
-```powershell
-npm.cmd ci
-npm.cmd start
-```
+**Windows security.** The executables have no Windows publisher certificate. SmartScreen may show a warning. Use the [official release](https://github.com/uzeyireshref/forma-cv/releases/latest) and compare the file’s SHA-256 with `SHA256SUMS.txt` before opening it. The installed app independently verifies its update metadata signature and the installer hash.
 
-The first command downloads the dependencies. The second builds and opens the desktop app. Draft editing, PDF import, OCR, and export work offline after installation.
-
-**Upgrading from 0.4** — Back up your local profile before opening it with a newer build. The new storage format is incompatible with the older app. To try the preview with a separate profile, run the following command after installing dependencies.
-
-```powershell
-npm.cmd run package:preview -- --side-by-side
-```
-
-For preview 9, open `release/Forma CV 0.5 Onizleme 9/Forma CV.exe`. All 0.5 previews share one profile, so close the previous preview before opening another. To move the app, copy the entire application folder. Drafts stay in the Windows user profile.
+**Moving from 0.4 or a preview?** Back up your local profile with Forma CV closed first. The 0.5 storage format is incompatible with 0.4. The preview uses a separate profile. Save important preview documents as PDFs before switching.
 
 ## Local data and optional integrations
 
@@ -60,14 +55,20 @@ PDF input is limited to 35 MB. Direct editing is intended for small changes. Mov
 
 ## Development
 
-Forma CV uses Electron, React, TypeScript, Vite, PDFium, and Tesseract.js.
+Forma CV uses Electron, React, TypeScript, Vite, PDFium, and Tesseract.js. To build from source on Windows x64, clone the repository or extract **Code → Download ZIP**. Open PowerShell beside `package.json`. Tested with Node.js 22.12 and npm 11.
+
+```powershell
+npm.cmd ci
+npm.cmd start
+```
 
 | Command | Purpose |
 | --- | --- |
 | `npm.cmd run dev` | Preview the browser interface without desktop-only features. |
 | `npm.cmd run build` | Type-check the project and build the renderer. |
 | `npm.cmd test` | Run unit tests, isolated Electron scenarios, and PDF round-trip checks. |
-| `npm.cmd run package` | Build the standard Windows application folder. |
+| `npm.cmd run package` | Build an unpacked Windows app in `release/windows/win-unpacked`. |
+| `npm.cmd run dist:win` | Build the installer and portable app in `release/windows`. See the [release guide](docs/RELEASING.md). |
 | `npm.cmd run package:preview -- --side-by-side` | Build a versioned preview folder. |
 
 The screenshots and template catalog use fictional sample data. The [user guide](docs/KULLANIM.md), [development roadmap](docs/EDITOR-YOL-HARITASI.md), and [design references](docs/ARASTIRMA.md) are in Turkish.

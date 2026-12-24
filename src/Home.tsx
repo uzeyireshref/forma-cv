@@ -14,6 +14,7 @@ import { GearSix } from '@phosphor-icons/react/dist/csr/GearSix'
 import { Sparkle } from '@phosphor-icons/react/dist/csr/Sparkle'
 import { Briefcase } from '@phosphor-icons/react/dist/csr/Briefcase'
 import './settings.css'
+import type { UpdateState } from './storage'
 import { ApplicationDialog } from './ApplicationDialog'
 import { AssistantDialog } from './AssistantButton'
 import { eraseCV } from './memory'
@@ -284,6 +285,14 @@ export function Home({
   notice,
 }: Props) {
   const [preferences, showPreferences] = useState(false)
+  const [update, setUpdate] = useState<UpdateState>()
+  useEffect(() => {
+    const desktop = window.forma
+    if (!desktop?.onUpdate) return
+    const unsubscribe = desktop.onUpdate(setUpdate)
+    void desktop.update('status').then(setUpdate)
+    return unsubscribe
+  }, [])
   const [creator, startCreator] = useState<CV>()
   const approved = useRef<CV | undefined>(undefined)
   const [job, showJob] = useState(false)
@@ -501,6 +510,9 @@ export function Home({
           <button onClick={() => showPreferences(true)}>
             <GearSix />
             Ayarlar
+            {(update?.status === 'ready' || update?.status === 'portable') && (
+              <small className="update-badge">Yeni sürüm</small>
+            )}
           </button>
           <button onClick={demo}>
             <NotePencil />
@@ -804,7 +816,7 @@ export function Home({
       )}
       {preferences && (
         <Suspense fallback={null}>
-          <SettingsDialog close={() => showPreferences(false)} />
+          <SettingsDialog update={update} close={() => showPreferences(false)} />
         </Suspense>
       )}
       {job && master && (
